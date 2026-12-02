@@ -16,7 +16,8 @@ from crocol.application.agent.state import (
 )
 
 RETRIEVERS = ["retrieve_text", "retrieve_spatial", "retrieve_graph",
-              "retrieve_vision", "retrieve_production"]
+              "retrieve_vision", "retrieve_production", "retrieve_weather"]
+WEATHER_ONLY_INTENTS = {"weather", "other"}
 SYNTHESIS_CALLS = 2
 REVISION_CALLS = 2
 
@@ -68,12 +69,30 @@ def after_simulate(state: AgentState) -> str:
     return "interpret" if state.get("evidence") else "finalize"
 
 
+def weather_only(state: AgentState) -> bool:
+    """Live weather and nothing else: the short path, no corpus search."""
+    intents = set(state.get("intents") or [])
+    if state.get("image") or "weather" not in intents:
+        return False
+    return intents <= WEATHER_ONLY_INTENTS
+
+
 def after_analyze(state: AgentState) -> list[str]:
+
+    if weather_only(state):
+        return ["forecast_weather"]
 
     if state.get("mode") == "research":
         return ["plan"]
 
     return list(RETRIEVERS)
+
+
+def after_forecast(state: AgentState) -> str:
+    """A failed lookup already wrote its own short answer."""
+    if state.get("evidence") and calls_left(state) >= 1:
+        return "report_weather"
+    return "finalize"
 
 
 def after_plan(state: AgentState) -> list[Send]:

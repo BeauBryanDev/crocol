@@ -14,6 +14,7 @@ from crocol.application.ports.reranker import Reranker
 from crocol.application.ports.spatial import SpatialSearch
 from crocol.application.ports.vector_search import VectorSearch
 from crocol.application.ports.vision import CrackAnalyzer
+from crocol.application.ports.weather import WeatherForecast
 from crocol.application.tools.well_simulation import SimulationRunner
 from crocol.domains.models.answers import Answer
 from crocol.domains.models.chunks import Chunk
@@ -54,6 +55,7 @@ class AgentState(TypedDict, total=False):
     bm25_query: str | None
     places: list[dict]
     well_query: dict[str, Any] | None
+    weather_query: dict[str, Any] | None
     production: list[dict]
     entities: list[dict]
     channels: Annotated[dict[str, ChannelResult], merge_channels]
@@ -99,6 +101,7 @@ class AgentDeps:
     reranker: Reranker | None = None
     production: ProductionSearch | None = None
     simulation: SimulationRunner | None = None
+    weather: WeatherForecast | None = None
 
 
 def initial_state(question: str,
@@ -122,6 +125,7 @@ def initial_state(question: str,
         "bm25_query": None,
         "places": [],
         "well_query": None,
+        "weather_query": None,
         "production": [],
         "entities": [],
         "channels": {},

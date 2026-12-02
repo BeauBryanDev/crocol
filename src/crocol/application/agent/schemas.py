@@ -56,6 +56,14 @@ class WellQuery(BaseModel):
     wells: list[str]
 
 
+class WeatherQuery(BaseModel):
+    """Required fields only, like WellQuery; no towns and no reach means
+    the whole river."""
+    towns: list[str]
+    reach: Literal["alto_magdalena", "medio_magdalena",
+                   "bajo_magdalena"] | None
+
+
 class Analysis(BaseModel):
     language: Literal["es", "en"]
     mode: Literal["quick", "research"]
@@ -68,6 +76,7 @@ class Analysis(BaseModel):
     places: list[PlaceMention] = []
     entities: list[EntityMention] = []
     well_query: WellQuery | None = None
+    weather: WeatherQuery | None = None
     follows_up: bool = False
     standalone_question: str | None = None
     prior_coverage: str = ""
@@ -115,6 +124,12 @@ class EnvironmentalBrief(BaseModel):
 
 
 class SimulationAnswer(BaseModel):
+    language: Literal["es", "en"]
+    text: str
+    summary: str = ""
+
+
+class WeatherAnswer(BaseModel):
     language: Literal["es", "en"]
     text: str
     summary: str = ""

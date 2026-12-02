@@ -26,6 +26,11 @@ from crocol.application.agent.nodes.simulation import interpret, simulate
 from crocol.application.agent.nodes.synthesize import revise, synthesize
 from crocol.application.agent.nodes.verify import verify
 from crocol.application.agent.nodes.vision import retrieve_vision
+from crocol.application.agent.nodes.weather import (
+    forecast_weather,
+    report_weather,
+    retrieve_weather,
+)
 from crocol.application.agent.research import investigate, merge, plan
 from crocol.application.agent.state import AgentDeps, AgentState
 from crocol.domains.models.traces import TraceEvent
@@ -59,6 +64,9 @@ NODES: dict[str, NodeFn] = {
     "environmentalist": environmentalist,
     "simulate": simulate,
     "interpret": interpret,
+    "retrieve_weather": retrieve_weather,
+    "forecast_weather": forecast_weather,
+    "report_weather": report_weather,
 }
 
 
@@ -144,7 +152,10 @@ def build_graph(deps: AgentDeps) -> CompiledStateGraph:
     graph.add_edge("interpret", "finalize")
     graph.add_conditional_edges("analyze",
                                 routing.after_analyze,
-                                [*retrievers, "plan"])
+                                [*retrievers, "plan", "forecast_weather"])
+    graph.add_conditional_edges("forecast_weather", routing.after_forecast,
+                                ["report_weather", "finalize"])
+    graph.add_edge("report_weather", "finalize")
     graph.add_conditional_edges("plan", routing.after_plan, ["investigate"])
     graph.add_edge("investigate", "merge")
     graph.add_conditional_edges(
