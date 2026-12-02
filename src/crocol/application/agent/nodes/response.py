@@ -69,6 +69,11 @@ MESSAGES = { # dictionary od default message to help agent as error answers EN,S
                       "libre, PVT constante; es una estimación de "
                       "referencia, no un diseño de desarrollo.",
         "simulation_failed": "No se pudo ejecutar la simulación del pozo:",
+        "weather": "Tiempo en vivo de Open-Meteo (modelo de pronóstico, no "
+                   "una estación meteorológica); los valores cambian cada "
+                   "hora. Weather data by Open-Meteo.com (CC BY 4.0).",
+        "weather_failed": "No se pudo consultar el tiempo en vivo; la "
+                          "respuesta usa las demás fuentes.",
     },
     "en": {
         "abstain": "I did not find enough evidence in the corpus to answer "
@@ -116,6 +121,11 @@ MESSAGES = { # dictionary od default message to help agent as error answers EN,S
                       "gas, constant PVT; a screening estimate, not a "
                       "development design.",
         "simulation_failed": "The well simulation could not run:",
+        "weather": "Live weather from Open-Meteo (a forecast model, not a "
+                   "weather station); values change every hour. Weather "
+                   "data by Open-Meteo.com (CC BY 4.0).",
+        "weather_failed": "The live weather could not be fetched; the "
+                          "answer uses the other sources.",
     },
 }
 CLOSEST_SOURCES = 3
@@ -273,6 +283,11 @@ def caveats_for(state: AgentState,
         caveats.append(text["ai"])
     if any(c.doc_type == "simulation_result" for c in cited):
         caveats.append(text["simulation"])
+    if any(c.doc_type == "weather_reading" for c in cited):
+        caveats.append(text["weather"])
+    weather = channels.get("weather")
+    if weather is not None and weather["status"] == "error":
+        caveats.append(text["weather_failed"])
     simulation = channels.get("simulation")
     if simulation is not None and simulation["status"] == "error":
         caveats.append(f"{text['simulation_failed']} "

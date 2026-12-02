@@ -11,7 +11,8 @@ LOGGER = logging.getLogger("crocol.rerank")
 # Database results, graph facts and crack measurements are not prose a
 # reranker can judge; they keep their place at the front.
 SYNTHETIC_TYPES = ("spatial_query", "graph_fact", "crack_model",
-                   "visual_interpretation", "production_series")
+                   "visual_interpretation", "production_series",
+                   "weather_reading")
 # Unverified AI-generated reports (owner rule, 2026-10-16) only fill the
 # slots left after every genuine source.
 AI_REPORT = "ai_research_report"
