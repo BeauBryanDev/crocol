@@ -16,7 +16,18 @@ from config.roles import (
     RERANK_MODEL,
     RERANK_TIMEOUT_S,
 )
-from config.settings import MEMORY_MAX_AGE_S, get_settings
+from config.settings import (
+    MEMORY_MAX_AGE_S,
+    WEATHER_CACHE_S,
+    WEATHER_FORECAST_DAYS,
+    WEATHER_LABEL,
+    WEATHER_MAX_BYTES,
+    WEATHER_MAX_PLACES,
+    WEATHER_TIMEOUT_S,
+    WEATHER_TIMEZONE,
+    WEATHER_URL,
+    get_settings,
+)
 from crocol.application.agent.graph import build_graph  
 from crocol.application.agent.state import AgentDeps  
 from crocol.application.usecases.ask_questions import (  
@@ -55,6 +66,7 @@ from crocol.infrastructure.vectors.chroma_store import (
 from crocol.infrastructure.vision.onnx_segmenter import (  
     OnnxCrackAnalyzer,
 )
+from crocol.infrastructure.weather.open_meteo import OpenMeteoForecast
 from crocol.domains.services.memory import MemorySigner
 
 LOGGER = logging.getLogger("crocol.bootstrap")
@@ -88,6 +100,18 @@ def build_reranker() -> CohereReranker | None:
                           RERANK_MAX_CHARS)
 
 
+def build_weather() -> OpenMeteoForecast:
+    """One per process, so its 30 min cache is shared by every question."""
+    return OpenMeteoForecast(WEATHER_URL,
+                             WEATHER_TIMEOUT_S,
+                             WEATHER_CACHE_S,
+                             WEATHER_FORECAST_DAYS,
+                             WEATHER_TIMEZONE,
+                             WEATHER_MAX_PLACES,
+                             WEATHER_MAX_BYTES,
+                             WEATHER_LABEL)
+
+
 def build_deps(pool: AsyncConnectionPool | None = None) -> AgentDeps:
 
     documents = PgDocumentStore(pool) if pool is not None else None
@@ -103,7 +127,8 @@ def build_deps(pool: AsyncConnectionPool | None = None) -> AgentDeps:
                      vision=OnnxCrackAnalyzer(),
                      reranker=build_reranker(),
                      production=production,
-                     simulation=SimulationRunner(NumericWellSimulator()))
+                     simulation=SimulationRunner(NumericWellSimulator()),
+                     weather=build_weather())
 
 
 def build_agent(pool: AsyncConnectionPool | None = None) -> CompiledStateGraph:

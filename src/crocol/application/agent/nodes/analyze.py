@@ -72,7 +72,8 @@ async def analyze(state: AgentState,
     parsed, usage = await ask(deps,
                               "analyze",
                               "analyst",
-                              analysis_request(state), Analysis)
+                              analysis_request(state), 
+                              Analysis)
     analysis = parsed if isinstance(parsed, Analysis) else None
     fallback = analysis is None
 

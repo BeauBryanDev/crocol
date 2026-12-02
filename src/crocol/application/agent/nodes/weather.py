@@ -22,7 +22,7 @@ MESSAGES = {
     "en": {
         "unavailable": "I could not get the live weather from Open-Meteo "
                        "right now. Try again in a few minutes.",
-        "no_town": "That place is not among the 18 Magdalena river towns I can"
+        "no_town": "That place is not among the 18 Magdalena river towns I can "
                    "check the weather for, from San Agustín to Barranquilla.",
     },
 }

@@ -13,7 +13,7 @@ LOGGER = logging.getLogger("crocol.rerank")
 SYNTHETIC_TYPES = ("spatial_query", "graph_fact", "crack_model",
                    "visual_interpretation", "production_series",
                    "weather_reading")
-# Unverified AI-generated reports (owner rule, 2026-10-16) only fill the
+# Unverified AI-generated reports only fill the
 # slots left after every genuine source.
 AI_REPORT = "ai_research_report"
 
@@ -34,8 +34,10 @@ def final_cut(synthetic: list[Chunk], prose: list[Chunk]) -> list[Chunk]:
     return chosen
 
 
-async def rerank_chunks(question: str, chunks: list[Chunk],
-                        deps: AgentDeps) -> tuple[list[Chunk], dict]:
+async def rerank_chunks(question: str, 
+                        chunks: list[Chunk],
+                        deps: AgentDeps
+                        ) -> tuple[list[Chunk], dict]:
     """Rerank prose candidates; on any failure keep the fused order."""
     synthetic = [c for c in chunks if c.doc_type in SYNTHETIC_TYPES]
     prose = [c for c in chunks if c.doc_type not in SYNTHETIC_TYPES]
