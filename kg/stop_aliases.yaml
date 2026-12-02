@@ -12,6 +12,9 @@ strict:
   - kind: municipality
     name: Morales
     reason: "surname: Morales y The Colombian Petroleum Industry (1958)"
+  - kind: municipality
+    name: Plato
+    reason: "Subcuenca / depresión de Plato (VIM geology); the philosopher"
 
 drop_aliases:
   - kind: organization

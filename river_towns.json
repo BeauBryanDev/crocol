@@ -40,6 +40,7 @@
     "altitud": 300.0,
     "basin": "alto_magdalena",
     "population": 71952,
+    "aliases": ["Espinal"],
     "downstream_of": "neiva",
     "upstream_of": "girardot"
   },
@@ -150,6 +151,8 @@
     "altitud": 20.0,
     "basin": "bajo_magdalena",
     "population": 49218,
+    "aliases": ["Mompox", "Mompós", "Santa Cruz de Mompós"],
+    "river_arm": "brazo_de_mompox",
     "downstream_of": "el_banco",
     "upstream_of": "magangue"
   },
@@ -161,6 +164,7 @@
     "altitud": 20.0,
     "basin": "bajo_magdalena",
     "population": 152489,
+    "river_arm": "brazo_de_loba",
     "downstream_of": "santa_cruz_de_mompox",
     "upstream_of": "plato"
   },

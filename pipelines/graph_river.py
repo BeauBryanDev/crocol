@@ -65,9 +65,13 @@ def town_entity(draft: GraphDraft, row: tuple) -> tuple[tuple[str, str], bool]:
 
     label = f"{name.upper()} ({department.upper()})"
     ident = draft.add(EntityRow(
-        "municipality", f"river:{town_id}", label,
-        "core.river_towns", town_id, {"department": department, **props},
+        "municipality", 
+        f"river:{town_id}",
+        label,
+        "core.river_towns", 
+        town_id, {"department": department, **props},
         [name, *aliases]))
+    
     return ident, False
 
 

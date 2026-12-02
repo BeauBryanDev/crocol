@@ -121,7 +121,8 @@ def write_entities(conn: psycopg.Connection, draft: GraphDraft) -> dict:
     return {"edges_written": len(edges)}
 
 
-def write_mentions(conn: psycopg.Connection, sample: int,
+def write_mentions(conn: psycopg.Connection, 
+                   sample: int,
                    review: bool) -> dict:
 
     started = time.perf_counter()
