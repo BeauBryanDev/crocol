@@ -1,0 +1,200 @@
+[
+  {
+    "id": "san_agustin",
+    "town": "San Agustin",
+    "departament": "Huila",
+    "geolocation": [1.883815, -76.262381],
+    "altitud": 1700.0,
+    "basin": "alto_magdalena",
+    "population": 36348,
+    "downstream_of": null,
+    "upstream_of": "garzon"
+  },
+  {
+    "id": "garzon",
+    "town": "Garzon",
+    "departament": "Huila",
+    "geolocation": [2.194519, -75.636079],
+    "altitud": 760.0,
+    "basin": "alto_magdalena",
+    "population": 76970,
+    "downstream_of": "san_agustin",
+    "upstream_of": "neiva"
+  },
+  {
+    "id": "neiva",
+    "town": "Neiva",
+    "departament": "Huila",
+    "geolocation": [2.941582, -75.307802],
+    "altitud": 430.0,
+    "basin": "alto_magdalena",
+    "population": 408218,
+    "downstream_of": "garzon",
+    "upstream_of": "el_espinal"
+  },
+  {
+    "id": "el_espinal",
+    "town": "El Espinal",
+    "departament": "Tolima",
+    "geolocation": [4.144076, -74.856542],
+    "altitud": 300.0,
+    "basin": "alto_magdalena",
+    "population": 71952,
+    "downstream_of": "neiva",
+    "upstream_of": "girardot"
+  },
+  {
+    "id": "girardot",
+    "town": "Girardot",
+    "departament": "Cundinamarca",
+    "geolocation": [4.280003, -74.836437],
+    "altitud": 290.0,
+    "basin": "alto_magdalena",
+    "population": 104326,
+    "downstream_of": "el_espinal",
+    "upstream_of": "honda"
+  },
+  {
+    "id": "honda",
+    "town": "Honda",
+    "departament": "Tolima",
+    "geolocation": [5.228983, -74.732535],
+    "altitud": 200.0,
+    "basin": "medio_magdalena",
+    "population": 24973,
+    "downstream_of": "girardot",
+    "upstream_of": "la_dorada"
+  },
+  {
+    "id": "la_dorada",
+    "town": "La Dorada",
+    "departament": "Caldas",
+    "geolocation": [5.465424, -74.666718],
+    "altitud": 180.0,
+    "basin": "medio_magdalena",
+    "population": 71480,
+    "downstream_of": "honda",
+    "upstream_of": "puerto_boyaca"
+  },
+  {
+    "id": "puerto_boyaca",
+    "town": "Puerto Boyacá",
+    "departament": "Boyacá",
+    "geolocation": [5.980820, -74.586669],
+    "altitud": 140.0,
+    "basin": "medio_magdalena",
+    "population": 47775,
+    "downstream_of": "la_dorada",
+    "upstream_of": "puerto_berrio"
+  },
+  {
+    "id": "puerto_berrio",
+    "town": "Puerto Berrío",
+    "departament": "Antioquia",
+    "geolocation": [6.487523, -74.400696],
+    "altitud": 120.0,
+    "basin": "medio_magdalena",
+    "population": 39161,
+    "downstream_of": "puerto_boyaca",
+    "upstream_of": "barrancabermeja"
+  },
+  {
+    "id": "barrancabermeja",
+    "town": "Barrancabermeja",
+    "departament": "Santander",
+    "geolocation": [7.073474, -73.886147],
+    "altitud": 80.0,
+    "basin": "medio_magdalena",
+    "population": 230559,
+    "downstream_of": "puerto_berrio",
+    "upstream_of": "puerto_wilches"
+  },
+  {
+    "id": "puerto_wilches",
+    "town": "Puerto Wilches",
+    "departament": "Santander",
+    "geolocation": [7.353348, -73.902103],
+    "altitud": 65.0,
+    "basin": "medio_magdalena",
+    "population": 36524,
+    "downstream_of": "barrancabermeja",
+    "upstream_of": "gamarra"
+  },
+  {
+    "id": "gamarra",
+    "town": "Gamarra",
+    "departament": "Cesar",
+    "geolocation": [8.325528, -73.749342],
+    "altitud": 40.0,
+    "basin": "medio_magdalena",
+    "population": 16060,
+    "downstream_of": "puerto_wilches",
+    "upstream_of": "el_banco"
+  },
+  {
+    "id": "el_banco",
+    "town": "El Banco",
+    "departament": "Magdalena",
+    "geolocation": [9.003019, -73.997860],
+    "altitud": 30.0,
+    "basin": "medio_magdalena",
+    "population": 76577,
+    "downstream_of": "gamarra",
+    "upstream_of": "santa_cruz_de_mompox"
+  },
+  {
+    "id": "santa_cruz_de_mompox",
+    "town": "Santa Cruz de Mompox",
+    "departament": "Bolívar",
+    "geolocation": [9.238339, -74.422403],
+    "altitud": 20.0,
+    "basin": "bajo_magdalena",
+    "population": 49218,
+    "downstream_of": "el_banco",
+    "upstream_of": "magangue"
+  },
+  {
+    "id": "magangue",
+    "town": "Magangué",
+    "departament": "Bolívar",
+    "geolocation": [9.237444, -74.745514],
+    "altitud": 20.0,
+    "basin": "bajo_magdalena",
+    "population": 152489,
+    "downstream_of": "santa_cruz_de_mompox",
+    "upstream_of": "plato"
+  },
+  {
+    "id": "plato",
+    "town": "Plato",
+    "departament": "Magdalena",
+    "geolocation": [9.794388, -74.795517],
+    "altitud": 20.0,
+    "basin": "bajo_magdalena",
+    "population": 75598,
+    "downstream_of": "magangue",
+    "upstream_of": "campo_de_la_cruz"
+  },
+  {
+    "id": "campo_de_la_cruz",
+    "town": "Campo de La Cruz",
+    "departament": "Atlántico",
+    "geolocation": [10.393931, -74.854792],
+    "altitud": 15.0,
+    "basin": "bajo_magdalena",
+    "population": 27802,
+    "downstream_of": "plato",
+    "upstream_of": "barranquilla"
+  },
+  {
+    "id": "barranquilla",
+    "town": "Barranquilla",
+    "departament": "Atlántico",
+    "geolocation": [11.021521, -74.783645],
+    "altitud": 10.0,
+    "basin": "bajo_magdalena",
+    "population": 2415000,
+    "downstream_of": "campo_de_la_cruz",
+    "upstream_of": null
+  }
+]

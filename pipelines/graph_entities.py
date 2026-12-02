@@ -303,8 +303,12 @@ def load_documents(conn: psycopg.Connection, draft: GraphDraft,
     return {"unknown_formations": sorted(unknown_formations)}
 
 
-def load_contract(draft: GraphDraft, document: tuple[str, str], doc_id: str,
-                  legal: dict, regulation: tuple[str, str]) -> None:
+def load_contract(draft: GraphDraft, 
+                  document: tuple[str, str], 
+                  doc_id: str,
+                  legal: dict,
+                  regulation: tuple[str, str]
+                  ) -> None:
 
     area_name = legal["area"]
     contract = draft.add(EntityRow(
@@ -347,11 +351,16 @@ def apply_stop_aliases(draft: GraphDraft) -> dict:
     return hits
 
 
-def build_draft(conn: psycopg.Connection) -> tuple[GraphDraft, dict]:
-
+def build_draft(conn: psycopg.Connection,
+                extra_loaders: tuple = ()) -> tuple[GraphDraft, dict]:
+    """Loaders in extra_loaders run after core, before the stop aliases."""
     draft = GraphDraft()
     units = load_units(draft)
     load_core(conn, draft)
+    extra = {}
+    for loader in extra_loaders:
+        extra[loader.__name__] = loader(conn, draft)
     notes = load_documents(conn, draft, units)
+    notes.update(extra)
     notes["stop_aliases"] = apply_stop_aliases(draft)
     return draft, notes

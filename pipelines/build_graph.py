@@ -16,6 +16,7 @@ from graph_linking import (
     read_chunks,
     write_review,
 )
+from graph_river import load_river_towns
 
 DESCRIPTION = (
     "Build the Crocol knowledge graph (kg.*) from core.*, rag.documents, "
@@ -187,7 +188,7 @@ def run(args: argparse.Namespace) -> None:
     started = time.perf_counter()
     notes: dict = {}
     with psycopg.connect(dsn.get_secret_value()) as conn:
-        draft, notes = build_draft(conn)
+        draft, notes = build_draft(conn, (load_river_towns,))
         kinds = Counter(kind for kind, _ in draft.entities)
         notes["draft_entities"] = dict(kinds.most_common())
         notes["draft_edges"] = len(draft.edges)
