@@ -16,6 +16,7 @@ MODELS = {
     "vision": GEMINI_FLASH,
     "environment": GEMINI_FLASH,
     "interpret": HAIKU,
+    "weather": HAIKU,
 }
 EFFORT = {
     SONNET: "medium",
@@ -39,6 +40,7 @@ MAX_OUTPUT_TOKENS = {
     "vision": 1400,
     "environment": 3000,
     "interpret": 6000,
+    "weather": 2000,
 }
 
 MAX_ATTEMPTS = 2
@@ -69,6 +71,9 @@ NODE_TIMEOUTS = {
     "simulate": 40.0,
     "interpret": 60.0,
     "environmentalist": 45.0,
+    "retrieve_weather": 15.0,
+    "forecast_weather": 15.0,
+    "report_weather": 45.0,
 }
 INVESTIGATE_GRADE_TIMEOUT_S = 25.0
 UNGRADED_EVIDENCE = 6
@@ -87,7 +92,8 @@ RERANK_ENABLED = True
 RERANK_MODEL = "rerank-v4.0-fast"
 RERANK_TIMEOUT_S = 6.0
 RERANK_MAX_CHARS = 4000
-OPTIONAL_NODES = ("rerank", "conflict_check", "verify", "environmentalist")
+OPTIONAL_NODES = ("rerank", "conflict_check", "verify", "environmentalist",
+                  "retrieve_weather")
 ALLOW_GENERAL_KNOWLEDGE = True
 
 MEMORY_TURNS = 3
@@ -100,8 +106,9 @@ CONTEXT_BUDGETS = {
     "environment": 16000,
     "synthesize": 24000,
     "interpret": 8000,
+    "weather": 8000,
 }
-VOICE_PROMPTS = ("synthesizer", "simulation_analyst")
+VOICE_PROMPTS = ("synthesizer", "simulation_analyst", "weather_reporter")
 RESEARCH_MODE_ENABLED = True
 RESEARCH_RESERVED_CALLS = 3
 CONFLICT_PROPERTIES = ("toc", "tmax", "ro", "thickness", "porosity")

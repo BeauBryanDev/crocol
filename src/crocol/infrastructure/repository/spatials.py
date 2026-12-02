@@ -56,6 +56,11 @@ FUNCTIONS = {
         "distance_3d_m, distance_3d_ft, note "
         "FROM geo.well_distance(%s::text, %s::text)",
         ("well_a", "well_b")),
+    "river_towns": (
+        "SELECT town_id, name, department, reach, river_order, altitude_m, "
+        "lat, lon, matched "
+        "FROM geo.river_towns(%s::text[], %s::text)",
+        ("towns", "reach")),
 }
 KINDS = ("well", "field", "municipality")
 MAX_NAME = 120
@@ -68,14 +73,18 @@ PURPOSES = ("INYECTOR", "ESTRATIGRAFICO", "PRODUCTOR", "CAPTADOR DE AGUA")
 GROUPS = ("field", "municipality", "operator", "field_operator", "status",
           "trajectory", "purpose")
 ORDERS = ("name", "depth", "fault")
+REACHES = ("alto_magdalena", "medio_magdalena", "bajo_magdalena")
+MAX_TOWNS = 18
 CHOICES = {
     "trajectory": TRAJECTORIES,
     "purpose": PURPOSES,
     "group_by": GROUPS,
     "order_by": ORDERS,
+    "reach": REACHES,
 }
 OPTIONAL = ("municipality", "field", "department", "operator", "statuses",
-            "trajectory", "purpose", "group_by", "max_fault_km")
+            "trajectory", "purpose", "group_by", "max_fault_km", "towns",
+            "reach")
 
 
 def checked_value(name: str, value: object) -> object:
@@ -90,6 +99,11 @@ def checked_value(name: str, value: object) -> object:
         if value not in CHOICES[name]:
             raise ValueError(f"invalid {name}: {value}")
         return value
+    if name == "towns":
+        if not isinstance(value, (list, tuple)) or len(value) > MAX_TOWNS:
+            raise ValueError("towns must be a short list")
+        towns = [str(v).strip()[:MAX_NAME] for v in value]
+        return [t for t in towns if t] or None
     if name == "statuses":
         statuses = [s for s in value if s in STATUSES]
         if len(statuses) != len(value):
