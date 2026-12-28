@@ -10,6 +10,8 @@ from eval.metrics import (
     mcnemar_exact,
     mean,
     percentile,
+    precision_at_k,
+    precision_ceiling,
     recall_at_k,
     reciprocal_rank,
     sign_flip_test,
@@ -42,6 +44,20 @@ def test_multi_hop_needs_every_passage() -> None:
     assert recall_at_k(RANKED, gold, 3) == 0.5
     assert all_found_at_k(RANKED, gold, 3) == 0.0
     assert all_found_at_k(RANKED, gold, 4) == 1.0
+
+
+def test_precision_counts_gold_chunks_over_k() -> None:
+    gold = [{"a"}, {"a", "d"}]
+    assert precision_at_k(RANKED, gold, 1) == 1.0
+    assert precision_at_k(RANKED, gold, 4) == 0.5
+    assert precision_at_k(RANKED, gold, 10) == 0.2
+    assert precision_at_k([], gold, 5) == 0.0
+
+
+def test_precision_ceiling_depends_on_the_labels() -> None:
+    gold = [{"a"}, {"a", "d"}]
+    assert precision_ceiling(gold, 1) == 1.0
+    assert precision_ceiling(gold, 5) == 0.4
 
 
 def test_empty_result_scores_zero() -> None:

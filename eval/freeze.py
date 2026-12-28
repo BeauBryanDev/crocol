@@ -17,7 +17,8 @@ def text_sha1(chunk: dict) -> str:
 
 def gold_row(entry: dict,
              groups: list[set[str]],
-             by_id: dict[str, dict]) -> dict:
+             by_id: dict[str, dict]
+             ) -> dict:
     """Public form of a question: chunk ids only, never corpus text."""
     chunk_ids = sorted(set.union(*groups))
     return {
@@ -32,7 +33,9 @@ def gold_row(entry: dict,
     }
 
 
-def build_rows(entries: list[dict], chunks: list[dict]) -> list[dict]:
+def build_rows(entries: list[dict], 
+               chunks: list[dict]
+               ) -> list[dict]:
     """Rows of every approved question; raises if the set is not ready."""
     by_id = {chunk["chunk_id"]: chunk for chunk in chunks}
     rows = []
@@ -53,7 +56,10 @@ def build_rows(entries: list[dict], chunks: list[dict]) -> list[dict]:
     return rows
 
 
-def write_gold(rows: list[dict], path: Path, replace: bool = False) -> str:
+def write_gold(rows: list[dict],
+               path: Path, 
+               replace: bool = False
+               ) -> str:
     """Write the gold file and return its sha1; a frozen set is kept."""
     lines = [json.dumps(row, ensure_ascii=False) for row in rows]
     data = ("\n".join(lines) + "\n").encode("utf-8")

@@ -38,28 +38,54 @@ def group_ranks(ranked: Sequence[str],
     return ranks
 
 
-def hit_at_k(ranked: Sequence[str], gold: GoldGroups, k: int) -> float:
+def hit_at_k(ranked: Sequence[str], 
+             gold: GoldGroups, 
+             k: int
+             ) -> float:
     """1.0 when any gold passage is in the top k."""
     ranks = group_ranks(ranked, gold, k)
     return float(any(rank is not None for rank in ranks))
 
 
-def recall_at_k(ranked: Sequence[str], gold: GoldGroups, k: int) -> float:
+def recall_at_k(ranked: Sequence[str], 
+                gold: GoldGroups, 
+                k: int
+                ) -> float:
     """Share of the needed passages found in the top k."""
     ranks = group_ranks(ranked, gold, k)
     found = [rank for rank in ranks if rank is not None]
     return len(found) / len(ranks)
 
 
-def all_found_at_k(ranked: Sequence[str], gold: GoldGroups, k: int) -> float:
-    """1.0 when every needed passage is in the top k."""
+def precision_at_k(ranked: Sequence[str], 
+                   gold: GoldGroups, 
+                   k: int
+                   ) -> float:
+    """Share of the k slots holding a gold chunk; empty slots are misses."""
+    check_inputs(gold, k)
+    relevant = set().union(*gold)
+    return len(relevant.intersection(ranked[:k])) / k
+
+
+def precision_ceiling(gold: GoldGroups, k: int) -> float:
+    """Highest precision at k that the labelled chunks allow."""
+    check_inputs(gold, k)
+    return min(k, len(set().union(*gold))) / k
+
+
+def all_found_at_k(ranked: Sequence[str], 
+                   gold: GoldGroups, k: int
+                   ) -> float:
+    """1.0 when every needed passage is in
+    the top k."""
     ranks = group_ranks(ranked, gold, k)
     return float(all(rank is not None for rank in ranks))
 
 
 def reciprocal_rank(ranked: Sequence[str],
                     gold: GoldGroups,
-                    k: int = 10) -> float:
+                    k: int = 10
+                    ) -> float:
     """1 / rank of the first gold passage, 0.0 when none is in the top k."""
     ranks = group_ranks(ranked, gold, k)
     found = [rank for rank in ranks if rank is not None]
@@ -72,7 +98,9 @@ def mean(values: Sequence[float]) -> float:
     return math.fsum(values) / len(values)
 
 
-def percentile(ordered: Sequence[float], share: float) -> float:
+def percentile(ordered: Sequence[float], 
+               share: float
+               ) -> float:
     """Linear interpolation between the closest ranks of sorted values."""
     position = share * (len(ordered) - 1)
     low = math.floor(position)
@@ -84,7 +112,8 @@ def percentile(ordered: Sequence[float], share: float) -> float:
 def bootstrap_ci(values: Sequence[float],
                  resamples: int = RESAMPLES,
                  confidence: float = CONFIDENCE,
-                 seed: int = SEED) -> tuple[float, float]:
+                 seed: int = SEED
+                 ) -> tuple[float, float]:
     """Percentile interval of the mean, resampling questions."""
     if not values:
         raise ValueError("bootstrap of no values")
@@ -100,7 +129,8 @@ def bootstrap_ci(values: Sequence[float],
 
 
 def paired_differences(first: Sequence[float],
-                       second: Sequence[float]) -> list[float]:
+                       second: Sequence[float]
+                       ) -> list[float]:
     """first - second per question; both follow the same question order."""
     if not first or len(first) != len(second):
         raise ValueError("paired scores need the same non-zero length")
@@ -110,7 +140,8 @@ def paired_differences(first: Sequence[float],
 def sign_flip_test(first: Sequence[float],
                    second: Sequence[float],
                    resamples: int = RESAMPLES,
-                   seed: int = SEED) -> float:
+                   seed: int = SEED
+                   ) -> float:
     """Two-sided paired permutation p-value for a difference in means."""
     differences = paired_differences(first, second)
     observed = abs(math.fsum(differences))
@@ -128,7 +159,8 @@ def sign_flip_test(first: Sequence[float],
 
 
 def mcnemar_exact(first: Sequence[float],
-                  second: Sequence[float]) -> tuple[int, int, float]:
+                  second: Sequence[float]
+                  ) -> tuple[int, int, float]:
     """Questions only first hits, only second hits, two-sided p-value."""
     differences = paired_differences(first, second)
     if not {*first, *second} <= {0.0, 1.0}:
