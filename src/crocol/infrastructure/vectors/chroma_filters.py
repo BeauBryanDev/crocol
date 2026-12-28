@@ -5,6 +5,7 @@ from chromadb import K
 from crocol.domains.policy.filter_spec import FilterSpec
 
 
+# Retired 2026-12-28 with chroma_store.py; kept as history.
 def clauses_of(spec: FilterSpec) -> list[Any]:
     clauses = []
     if spec.collections:

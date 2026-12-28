@@ -17,6 +17,7 @@ from config.roles import (
     RERANK_TIMEOUT_S,
 )
 from config.settings import (
+    INDEX_DIR,
     MEMORY_MAX_AGE_S,
     WEATHER_CACHE_S,
     WEATHER_FORECAST_DAYS,
@@ -60,9 +61,8 @@ from crocol.infrastructure.repository.traces import (
 from crocol.infrastructure.simulation.adapter import (  
     NumericWellSimulator,
 )
-from crocol.infrastructure.vectors.chroma_store import (  
-    ChromaVectorStore,
-)
+from crocol.infrastructure.vectors.index_files import load_index
+from crocol.infrastructure.vectors.numpy_store import NumpyVectorStore
 from crocol.infrastructure.vision.onnx_segmenter import (  
     OnnxCrackAnalyzer,
 )
@@ -100,6 +100,13 @@ def build_reranker() -> CohereReranker | None:
                           RERANK_MAX_CHARS)
 
 
+def build_store() -> NumpyVectorStore:
+    """The corpus in memory; raises when the index is missing or damaged."""
+    store = NumpyVectorStore(load_index(INDEX_DIR))
+    LOGGER.info("search index loaded: %d chunks", store.count())
+    return store
+
+
 def build_weather() -> OpenMeteoForecast:
     """One per process, so its 30 min cache is shared by every question."""
     return OpenMeteoForecast(WEATHER_URL,
@@ -120,7 +127,7 @@ def build_deps(pool: AsyncConnectionPool | None = None) -> AgentDeps:
     production = PgProductionStore(pool) if pool is not None else None
     
     return AgentDeps(llm=build_llm(), 
-                     store=ChromaVectorStore(),
+                     store=build_store(),
                      documents=documents, 
                      spatial=spatial, 
                      graph=graph,

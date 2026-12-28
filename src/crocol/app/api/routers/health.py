@@ -1,5 +1,4 @@
 import asyncio
-import time
 from collections.abc import Awaitable, Callable
 from typing import Annotated
 
@@ -18,19 +17,15 @@ from config.settings import (
     VISION_FORMATS,
     VISION_LABEL,
     VISION_MAX_BYTES,
-    get_settings,
 )
 from crocol.app.api.deps import admit_other, container
 from crocol.app.deps import AppContainer
 from crocol.app.schemas import MetaResponse, ReadyResponse
 from crocol.infrastructure.repository.spatials import SOURCE
-from crocol.infrastructure.vectors.chroma_store import chroma_client
 
 router = APIRouter(prefix=API_PREFIX, tags=["health"])
 State = Annotated[AppContainer, Depends(container)]
 CHECK_TIMEOUT_S = 5.0
-CHROMA_TTL_S = 60.0
-CHROMA_CACHE: dict[str, tuple[float, dict]] = {}
 
 
 async def check_postgres(state: AppContainer) -> dict:
@@ -42,21 +37,12 @@ async def check_postgres(state: AppContainer) -> dict:
     return {"ok": True}
 
 
-def count_chroma() -> int:
+async def check_search_index(state: AppContainer) -> dict:
 
-    name = get_settings().collection_name
-    return chroma_client().get_collection(name).count()
-
-
-async def check_chroma(state: AppContainer) -> dict:
-    """Cached for a minute: every probe is a paid network round trip."""
-    cached = CHROMA_CACHE.get("chroma")
-    if cached and time.monotonic() - cached[0] < CHROMA_TTL_S:
-        return cached[1]
-    records = await asyncio.to_thread(count_chroma)
-    result = {"ok": records > 0, "detail": f"{records} records"}
-    CHROMA_CACHE["chroma"] = (time.monotonic(), result)
-    return result
+    if state.store is None:
+        return {"ok": False, "detail": "not configured"}
+    records = state.store.count()
+    return {"ok": records > 0, "detail": f"{records} chunks"}
 
 
 async def check_vision(state: AppContainer) -> dict:
@@ -86,10 +72,10 @@ async def health() -> dict:
 @router.get("/ready", response_model=ReadyResponse,
             dependencies=[Depends(admit_other)])
 async def ready(state: State, response: Response) -> dict:
-    """Readiness of Postgres, Chroma and the vision model (503 if not)."""
+    """Readiness of Postgres, the search index and the vision model (503 if not)."""
     checks = {
         "postgres": await probe(check_postgres, state),
-        "chroma": await probe(check_chroma, state),
+        "search_index": await probe(check_search_index, state),
         "vision": await probe(check_vision, state),
     }
     is_ready = all(check["ok"] for check in checks.values())

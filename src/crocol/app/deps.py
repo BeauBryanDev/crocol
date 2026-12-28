@@ -23,6 +23,7 @@ from crocol.application.usecases.get_trace import GetTrace
 from crocol.domains.services.memory import MemorySigner
 from crocol.infrastructure.repository.spatials import PgSpatialStore
 from crocol.infrastructure.repository.traces import PgTraceStore
+from crocol.infrastructure.vectors.numpy_store import NumpyVectorStore
 from crocol.infrastructure.vision.image_store import LocalImageStore
 from crocol.infrastructure.vision.onnx_segmenter import OnnxCrackAnalyzer
 
@@ -52,6 +53,7 @@ class AppContainer:
     spend: SpendCounter
     slots: RunSlots
     get_entity: GetEntity | None = None
+    store: NumpyVectorStore | None = None
     simulation: SimulationRunner | None = None
     memory: MemorySigner | None = None
     run_limiter: RateLimiter = field(default_factory=wellsim_run_limiter)
@@ -76,6 +78,7 @@ def build_container(pool: AsyncConnectionPool | None) -> AppContainer:
                            run_estimate=RUN_TOKEN_ESTIMATE),
         slots=RunSlots(MAX_CONCURRENT_RUNS, RUN_WAIT_S),
         get_entity=GetEntity(deps.graph) if deps.graph else None,
+        store=deps.store,
         simulation=deps.simulation,
         memory=signer,
     )

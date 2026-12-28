@@ -22,6 +22,9 @@ EMBED_BATCH = 64
 EMBED_MAX_CHARS = 24000
 FALLBACK_EMBED_MODEL = "gemini-embedding-001"
 
+# Chroma Cloud closed on 2026-12-22. Its code stays for the project history.
+CHROMA_ENABLED = False
+
 BM25_KEY = "bm25"
 BM25_SOURCE_KEY = "lexical_text"
 BM25_K1 = 1.2
@@ -119,9 +122,9 @@ class Settings(BaseSettings):
     )
 
     chroma_host: str = "api.trychroma.com"
-    chroma_api_key: SecretStr
-    chroma_tenant: str
-    chroma_database: str
+    chroma_api_key: SecretStr | None = None
+    chroma_tenant: str | None = None
+    chroma_database: str | None = None
     collection_name: str = "vmm_vector_store"
     openai_api_key: SecretStr
     google_api_key: SecretStr | None = None

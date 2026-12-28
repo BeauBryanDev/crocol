@@ -11,6 +11,7 @@ from config.settings import (
     BM25_KEY,
     BM25_WEIGHTS,
     CANDIDATES,
+    CHROMA_ENABLED,
     RRF_K,
     get_settings,
 )
@@ -19,6 +20,8 @@ from crocol.infrastructure.vectors.bm25 import encode_query
 from crocol.infrastructure.vectors.chroma_filters import to_where
 from crocol.infrastructure.vectors.embeddings import embed_query
 
+# Retired 2026-12-28: numpy_store.py replaces this module. Kept as history;
+# nothing in the running app imports it.
 LOGGER = logging.getLogger("crocol.vectors")
 RESULT_FIELDS = [
     "doc_id",
@@ -39,9 +42,11 @@ RESULT_FIELDS = [
 
 
 def chroma_client() -> Any:
-    
+
+    if not CHROMA_ENABLED:
+        raise RuntimeError("Chroma Cloud is retired; use numpy_store.py")
     settings = get_settings()
-    
+
     return chromadb.CloudClient(
         tenant=settings.chroma_tenant,
         database=settings.chroma_database,
