@@ -13,6 +13,9 @@ CORPUS_VOLUMES = (
     (ROOT / "MagdalenaRiver_md", ROOT / "MagdalenaRiver_md" / "corpus_metadata.yaml"),
 )
 
+# Built by pipelines/build_index.py and loaded by the API at startup.
+INDEX_DIR = ROOT / "index"
+
 EMBED_MODEL = "text-embedding-3-large"
 EMBED_DIMS = 1536
 EMBED_BATCH = 64
@@ -21,6 +24,9 @@ FALLBACK_EMBED_MODEL = "gemini-embedding-001"
 
 BM25_KEY = "bm25"
 BM25_SOURCE_KEY = "lexical_text"
+BM25_K1 = 1.2
+BM25_B = 0.75
+BM25_TOKEN_MAX = 40
 RRF_K = 60
 CANDIDATES = 300
 BM25_WEIGHTS = {
