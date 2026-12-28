@@ -1,202 +1,219 @@
 import argparse
-import csv
-import hashlib
-import json
-import random
-import re
-import unicodedata
 from collections import Counter
-from collections.abc import Iterator
 from pathlib import Path
 
-from config.settings import (
-    CORE_COLLECTIONS,
-    ROOT,
-    default_excluded_sources,
+import yaml
+
+from config.settings import ROOT
+from eval.passages import (
+    core_chunks,
+    find,
+    gold_group,
+    longest_shared_run,
+    source_line,
 )
 
-CHUNKS = ROOT / "chunks" / "chunks.jsonl"
 PRIVATE = ROOT / "docs" / "eval"
-DRAFTS = PRIVATE / "draft_questions.json"
-REVIEW = PRIVATE / "questions_review.csv"
-REVIEW_FIELDS = (
-    "id",
-    "keep",
-    "notes",
-    "extra_gold_ids",
-    "type",
-    "collection",
-    "language",
-    "question",
-    "answer_quotes",
-    "sources",
-    "gold_ids",
-    "copied_words",
+FILES = (
+    PRIVATE / "owner_questions.yaml",
+    PRIVATE / "claude_questions.yaml",
 )
-SEED = 42
-MIN_TOKENS = 200
-MAX_TOKENS = 900
+TARGETS = {
+    "geology_petroleum": 40,
+    "river": 20,
+}
+TYPES = (
+    "factual",
+    "mechanism",
+    "comparison",
+    "multi_hop",
+    "conflict",
+)
+LANGUAGES = ("es", "en")
+STATUSES = ("proposed", "approved", "rejected")
+CHOICES = {
+    "scope": tuple(TARGETS),
+    "type": TYPES,
+    "language": LANGUAGES,
+    "status": STATUSES,
+}
 MAX_SHARED_WORDS = 3
-SKIP_HEADING_RE = re.compile(
-    r"agradec|acknowledg|bibliogra|referenc|literature cited|contenido"
-    r"|dedicatoria|lista de|list of|prologo|creditos|autores|indice",
-)
+SHOWN = 10
 
 
-def fold(text: str) -> str:
-    """Lowercase, accent-free text with single spaces."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return " ".join(plain.casefold().split())
+class UniqueKeyLoader(yaml.SafeLoader):
+    """Rejects a repeated field: PyYAML would silently keep the last one."""
+
+    def construct_mapping(self, node: yaml.MappingNode,
+                          deep: bool = False) -> dict:
+        seen = set()
+
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=True)
+
+            if key in seen:
+                line = key_node.start_mark.line + 1
+                raise ValueError(
+                    f"line {line}: '{key}' is repeated in one entry; "
+                    "check the indentation of the next '- id:'"
+                )
+            seen.add(key)
+
+        return super().construct_mapping(node, deep)
 
 
-def words(text: str) -> list[str]:
-    return re.findall(r"\w+", fold(text))
+def load(path: Path) -> list[dict]:
+    """Questions of one file, without the blank template entries."""
+    if not path.exists():
+        return []
+    text = path.read_text(encoding="utf-8")
+    entries = yaml.load(text, Loader=UniqueKeyLoader) or []
+    return [entry for entry in entries if entry.get("question")]
 
 
-def text_sha1(text: str) -> str:
-    return hashlib.sha1(text.encode("utf-8")).hexdigest()
+def field_problems(entry: dict) -> list[str]:
+    problems = []
+    for field, allowed in CHOICES.items():
+        if entry.get(field) not in allowed:
+            problems.append(f"{field} must be one of {', '.join(allowed)}")
+    if not entry.get("topic"):
+        problems.append("topic is empty")
+    if not entry["question"].strip().endswith("?"):
+        problems.append("question must end with ?")
+    if entry["question"].count("?") > 1:
+        problems.append("more than one question mark: ask one thing")
+    return problems
 
 
-def core_chunks(path: Path = CHUNKS) -> Iterator[dict]:
-    """Chunks a default search can return."""
-    excluded = set(default_excluded_sources())
-    with path.open(encoding="utf-8") as lines:
-        for line in lines:
-            chunk = json.loads(line)
-            if chunk["collection"] not in CORE_COLLECTIONS:
-                continue
-            if chunk["source_path"] not in excluded:
-                yield chunk
+def fact_group(fact: dict,
+               by_id: dict[str, dict],
+               chunks: list[dict]) -> set[str]:
+    """Every chunk that proves one fact; raises on unusable evidence."""
+    if not fact.get("fact"):
+        raise ValueError("a fact has no description")
+    if not fact.get("passages"):
+        raise ValueError(f"no passage for: {fact['fact']}")
 
-
-def eligible(chunk: dict) -> bool:
-    """Prose long enough to hold an answer, outside front and back matter."""
-    if chunk["chunk_type"] != "text":
-        return False
-    if not MIN_TOKENS <= chunk["tokens"] <= MAX_TOKENS:
-        return False
-    return not SKIP_HEADING_RE.search(fold(chunk["heading_path"] or ""))
-
-
-def sample(chunks: list[dict],
-           per_document: int,
-           seed: int = SEED) -> list[dict]:
-    """Seeded draw of up to per_document eligible chunks per source."""
-    pool = sorted((c for c in chunks if eligible(c)), key=chunk_key)
-    random.Random(seed).shuffle(pool)
-
-    taken: Counter = Counter()
-    chosen = []
-    for chunk in pool:
-        source = chunk["source_path"]
-        if taken[source] < per_document:
-            taken[source] += 1
-            chosen.append(chunk)
-    return chosen
-
-
-def chunk_key(chunk: dict) -> str:
-    return chunk["chunk_id"]
-
-
-def longest_shared_run(question: str, source: str) -> int:
-    """Longest run of consecutive words the question copies."""
-    asked = words(question)
-    text = f" {' '.join(words(source))} "
-
-    longest = 0
-    for start in range(len(asked)):
-        size = longest + 1
-        while start + size <= len(asked):
-            if f" {' '.join(asked[start:start + size])} " not in text:
-                break
-            longest = size
-            size += 1
-    return longest
-
-
-def gold_group(seed: dict, quote: str, chunks: list[dict]) -> list[str]:
-    """Seed, its exact copies, and same-document chunks with the quote."""
-    wanted = fold(quote)
-    if not wanted or wanted not in fold(seed["text"]):
-        raise ValueError(f"quote not verbatim in {seed['chunk_id']}")
-
-    group = []
-    for chunk in chunks:
-        copy = chunk["text"] == seed["text"]
-        same_source = chunk["source_path"] == seed["source_path"]
-        if copy or (same_source and wanted in fold(chunk["text"])):
-            group.append(chunk["chunk_id"])
+    group: set[str] = set()
+    for passage in fact["passages"]:
+        chunk_id = passage.get("chunk_id")
+        if not isinstance(chunk_id, str) or not chunk_id:
+            raise ValueError("chunk_id is empty or needs double quotes")
+        if chunk_id not in by_id:
+            raise ValueError(f"{chunk_id} is not a searchable core chunk")
+        quote = passage.get("quote") or ""
+        group.update(gold_group(by_id[chunk_id], quote, chunks))
     return group
 
 
-def source_line(chunk: dict) -> str:
-    page = chunk["page_start"]
-    return f"{chunk['citation']}, {chunk['source_path']}, p. {page}"
+def group_problems(kind: str,
+                   groups: list[set[str]],
+                   by_id: dict[str, dict]) -> list[str]:
+    """Multi-hop needs two chunks and a conflict needs two documents."""
+    if kind == "multi_hop":
+        if len(groups) < 2 or set.intersection(*groups):
+            return ["multi_hop: one chunk alone proves every fact"]
+    if kind == "conflict":
+        sources = set()
+        for group in groups:
+            sources.update(by_id[item]["source_path"] for item in group)
+        if len(groups) < 2 or len(sources) < 2:
+            return ["conflict: needs facts from two documents"]
+    return []
 
 
-def review_row(draft: dict,
-               by_id: dict[str, dict],
-               chunks: list[dict]) -> dict:
-    """One CSV row; raises when a quote is not in its passage."""
-    quotes, sources, groups = [], [], []
-    copied = 0
-    for passage in draft["gold"]:
-        group: set[str] = set()
-        for chunk_id, quote in passage:
-            seed = by_id[chunk_id]
-            group.update(gold_group(seed, quote, chunks))
-            quotes.append(quote)
-            sources.append(source_line(seed))
-            run = longest_shared_run(draft["question"], seed["text"])
-            copied = max(copied, run)
-        groups.append(" ".join(sorted(group)))
+def check(entry: dict,
+          by_id: dict[str, dict],
+          chunks: list[dict]) -> tuple[list[set[str]], list[str]]:
+    """Gold groups of a question and everything wrong with it."""
+    problems = field_problems(entry)
+    groups = []
+    for fact in entry.get("facts") or []:
+        try:
+            groups.append(fact_group(fact, by_id, chunks))
+        except ValueError as error:
+            problems.append(str(error))
 
-    return {
-        "id": draft["id"],
-        "keep": "",
-        "notes": "",
-        "extra_gold_ids": "",
-        "type": draft["type"],
-        "collection": draft["collection"],
-        "language": draft["language"],
-        "question": draft["question"],
-        "answer_quotes": " || ".join(quotes),
-        "sources": " || ".join(sources),
-        "gold_ids": " || ".join(groups),
-        "copied_words": copied,
-    }
+    if not entry.get("facts"):
+        problems.append("no facts")
+    elif len(groups) == len(entry["facts"]):
+        problems += group_problems(entry.get("type"), groups, by_id)
+    return groups, problems
 
 
-def build_review(overwrite: bool = False) -> list[dict]:
-    """Check every draft and write the CSV the owner fills in."""
-    if REVIEW.exists() and not overwrite:
-        raise FileExistsError(f"{REVIEW} exists; use --overwrite")
+def copied_words(entry: dict, by_id: dict[str, dict]) -> int:
+    longest = 0
+    for fact in entry["facts"]:
+        for passage in fact["passages"]:
+            text = by_id[passage["chunk_id"]]["text"]
+            run = longest_shared_run(entry["question"], text)
+            longest = max(longest, run)
+    return longest
 
+
+def report(entry: dict, by_id: dict[str, dict], chunks: list[dict]) -> bool:
+    """Print one question's result; True when it has no problems."""
+    groups, problems = check(entry, by_id, chunks)
+    state = "PROBLEM" if problems else "OK"
+    print(f"{state} {entry.get('id')}: {entry['question'].strip()}")
+    for problem in problems:
+        print(f"    {problem}")
+    if problems:
+        return False
+
+    sizes = [len(group) for group in groups]
+    print(f"    {len(groups)} facts, gold chunks per fact: {sizes}")
+    copied = copied_words(entry, by_id)
+    if copied > MAX_SHARED_WORDS:
+        print(f"    note: copies {copied} words in a row from its source")
+    return True
+
+
+def check_all() -> int:
+    """Check both files and count progress; returns the failure count."""
     chunks = list(core_chunks())
     by_id = {chunk["chunk_id"]: chunk for chunk in chunks}
-    drafts = json.loads(DRAFTS.read_text(encoding="utf-8"))
-    rows = [review_row(draft, by_id, chunks) for draft in drafts]
+    ids: Counter = Counter()
+    approved: Counter = Counter()
+    failed = 0
 
-    with REVIEW.open("w", encoding="utf-8-sig", newline="") as out:
-        writer = csv.DictWriter(out, REVIEW_FIELDS)
-        writer.writeheader()
-        writer.writerows(rows)
-    return rows
+    for path in FILES:
+        for entry in load(path):
+            ids[entry.get("id")] += 1
+            if not report(entry, by_id, chunks):
+                failed += 1
+            elif entry["status"] == "approved":
+                approved[entry["scope"]] += 1
+
+    repeated = [name for name, count in ids.items() if count > 1]
+    if repeated:
+        failed += len(repeated)
+        print(f"PROBLEM repeated ids: {repeated}")
+    for scope, target in TARGETS.items():
+        print(f"{scope}: {approved[scope]} approved of {target}")
+    return failed
+
+
+def show(terms: list[str]) -> None:
+    matches = find(terms, list(core_chunks()))
+    print(f"{len(matches)} passages")
+    for chunk in matches[:SHOWN]:
+        print(f"\n{chunk['chunk_id']} | {source_line(chunk)}")
+        print(chunk["text"])
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("review",))
-    parser.add_argument("--overwrite", action="store_true")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check")
+    search = commands.add_parser("find")
+    search.add_argument("terms", nargs="+")
     args = parser.parse_args()
 
-    rows = build_review(args.overwrite)
-    print(f"{len(rows)} questions written to {REVIEW}")
-    for row in rows:
-        if row["copied_words"] > MAX_SHARED_WORDS:
-            print(row["id"], row["copied_words"], row["question"])
+    if args.command == "find":
+        show(args.terms)
+    elif check_all():
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
