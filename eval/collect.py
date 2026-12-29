@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import os
 import subprocess
@@ -7,12 +8,12 @@ from pathlib import Path
 
 import bootstrap
 from config.roles import MODELS, RERANK_MODEL
-from config.settings import PIPELINE_VERSION, ROOT
+from config.settings import INDEX_DIR, PIPELINE_VERSION, ROOT
 from crocol.application.agent.schemas import load_prompt
 from crocol.application.agent.state import AgentDeps
 from crocol.infrastructure.repository.graphs import PgGraphStore
 from crocol.infrastructure.repository.pool import build_pool
-from crocol.infrastructure.vectors.chroma_store import ChromaVectorStore
+from crocol.infrastructure.vectors.index_files import read_manifest
 from eval.channels import ChannelSearch
 from eval.passages import CHUNKS
 from eval.retrievers import (
@@ -36,8 +37,20 @@ def run_identity(gold_sha1: str) -> dict:
         "analyzer": MODELS["analyze"],
         "analyzer_prompt": prompt.version,
         "reranker": RERANK_MODEL,
+        "index_sha256": read_manifest(INDEX_DIR)["sha256"],
         "configs": list(CONFIGS),
     }
+
+
+def code_sha1() -> str:
+    """Hash of the code and prompts run, committed or not."""
+    digest = hashlib.sha1()
+    files = [*ROOT.glob("src/**/*.py"), *ROOT.glob("src/**/*.md"),
+             *ROOT.glob("eval/*.py")]
+    for path in sorted(files):
+        digest.update(str(path.relative_to(ROOT)).encode("utf-8"))
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
 
 
 def git_commit() -> str:
@@ -51,7 +64,8 @@ def git_commit() -> str:
 def load_run(path: Path, identity: dict) -> dict:
     """Saved run to continue, or a new one; a different setup is refused."""
     if not path.exists():
-        return {"identity": identity, "commits": [], "questions": {}}
+        return {"identity": identity, "commits": [], "code_sha1": [],
+                "questions": {}}
     run = json.loads(path.read_text(encoding="utf-8"))
     if run["identity"] != identity:
         raise ValueError(f"{path.name} was made with another setup; "
@@ -141,15 +155,15 @@ async def collect(gold: list[dict],
     return len(invalid_ids)
 
 
-async def preflight(deps: AgentDeps, collection_count: int) -> None:
+async def preflight(deps: AgentDeps, chunk_count: int) -> None:
     """Stop before any paid call when the index or the graph is not ready."""
     if deps.reranker is None:
         raise InvalidRun("COHERE_API_KEY is not set")
 
     with CHUNKS.open(encoding="utf-8") as lines:
         expected = sum(1 for _ in lines)
-    if collection_count != expected:
-        raise InvalidRun(f"Chroma has {collection_count} records, "
+    if chunk_count != expected:
+        raise InvalidRun(f"the index has {chunk_count} chunks, "
                          f"chunks.jsonl has {expected}")
 
     found = await deps.graph.run("resolve", {
@@ -172,14 +186,15 @@ async def collect_live(gold: list[dict],
         raise InvalidRun("PG_DSN is not set")
 
     async with pool:
-        store = ChromaVectorStore()
+        store = bootstrap.build_store()
         deps = AgentDeps(
             llm=bootstrap.build_llm(),
             store=store,
             graph=PgGraphStore(pool),
             reranker=bootstrap.build_reranker(),
         )
-        await preflight(deps, store.collection.count())
+        await preflight(deps, store.count())
         run["commits"] = sorted({*run["commits"], git_commit()})
-        channels = ChannelSearch(store.collection)
+        run["code_sha1"] = sorted({*run["code_sha1"], code_sha1()})
+        channels = ChannelSearch(store)
         return await collect(gold, run, path, deps, channels, jobs)

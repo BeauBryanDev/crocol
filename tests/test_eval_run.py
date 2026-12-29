@@ -169,7 +169,7 @@ def scored_run() -> tuple[list[dict], dict, list[dict]]:
     questions = {}
     for item in gold:
         results = {name: result(["x", "g"]) for name in CONFIGS}
-        results["C2"] = result(["g", "h"])
+        results["C1"] = result(["g", "h"])
         questions[item["id"]] = {"results": results}
     chunks = [chunk("g", 1), chunk("x", 1), chunk("h", 5), chunk("y", 9)]
     return gold, {"questions": questions}, chunks
@@ -179,14 +179,14 @@ def test_scores_by_hand() -> None:
     report = score_run(*scored_run())
     level = report["chunk_level"]
     assert level["C"]["mrr@10"]["mean"] == 0.5
-    assert level["C2"]["mrr@10"]["mean"] == 1.0
+    assert level["C1"]["mrr@10"]["mean"] == 1.0
     assert level["C"]["recall@16"]["mean"] == 0.75
     assert level["C"]["all_found@16"] == {
         "mean": 0.0, "low": 0.0, "high": 0.0, "n": 1}
-    assert level["C2"]["precision@1"]["mean"] == 1.0
+    assert level["C1"]["precision@1"]["mean"] == 1.0
     assert report["page_level"]["C"]["mrr@10"]["mean"] == 1.0
-    assert report["comparisons"]["C2-C"]["difference"] == 0.5
-    assert report["comparisons"]["C2-C"]["p_holm"] is None
+    assert report["comparisons"]["C-C1"]["difference"] == -0.5
+    assert report["comparisons"]["C-C1"]["p_holm"] is None
     assert report["comparisons"]["F-E"]["p_holm"] == 1.0
     assert report["splits"]["type=multi_hop"]["n"] == 1
 

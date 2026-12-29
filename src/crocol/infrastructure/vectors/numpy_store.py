@@ -51,6 +51,9 @@ class NumpyVectorStore:
     def count(self) -> int:
         return len(self._index.records)
 
+    def chunk_id(self, row: int) -> str:
+        return self._index.records[row]["id"]
+
     def allowed(self, spec: FilterSpec | None) -> np.ndarray:
         """Boolean mask of the chunks a filter keeps."""
         mask = np.ones(self.count(), dtype=bool)
@@ -113,8 +116,11 @@ class NumpyVectorStore:
                           k=RRF_K, limit=limit)
 
         LOGGER.info("numpy search type=%s filtered=%s limit=%d dense=%d "
-                    "bm25=%d rows=%d ms=%d", query_type, spec is not None,
-                    limit, len(channels[0]), len(channels[1]), len(fused),
+                    "bm25=%d rows=%d ms=%d", 
+                    query_type, spec is not None,
+                    limit, len(channels[0]), 
+                    len(channels[1]), 
+                    len(fused),
                     elapsed_ms(started))
         
         return [self._result(row["id"], row["fused_score"]) for row in fused]

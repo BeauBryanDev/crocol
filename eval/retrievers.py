@@ -23,7 +23,7 @@ from crocol.application.tools.text_search import text_search
 from crocol.domains.models.chunks import Chunk
 from eval.channels import SINGLE_LIMIT, ChannelSearch
 
-SINGLE_CONFIGS = ("A", "B", "C", "C2")
+SINGLE_CONFIGS = ("A", "B", "C", "C1")
 STACK_CONFIGS = ("D", "E", "F")
 CONFIGS = SINGLE_CONFIGS + STACK_CONFIGS
 ANALYSIS_FIELDS = (
@@ -110,9 +110,9 @@ async def run_single(config: str,
         ids = await asyncio.to_thread(channels.dense, question)
     elif config == "B":
         ids = await asyncio.to_thread(channels.bm25, translated or question)
-    elif config == "C2":
+    elif config == "C1":
         ids = await asyncio.to_thread(
-            channels.union,
+            channels.both,
             question,
             state["query_type"],
             translated or question,

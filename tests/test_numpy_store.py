@@ -1,5 +1,6 @@
 import json
 import math
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -22,7 +23,6 @@ from crocol.infrastructure.vectors.index_files import (
 from crocol.infrastructure.vectors.lexical_index import (
     build_lexical_index,
     lexical_terms,
-    saturated_frequency,
 )
 from crocol.infrastructure.vectors.numpy_store import NumpyVectorStore
 
@@ -87,19 +87,6 @@ def test_query_is_normalized_and_repeats_count_once() -> None:
     assert index.scores("¿la LUTITA, lutíta?") == pytest.approx(once)
     assert not index.scores("palabra ausente").any()
     assert not index.scores("").any()
-
-
-def test_weights_match_the_chroma_encoder() -> None:
-    functions = pytest.importorskip("chromadb.utils.embedding_functions")
-    encoder = functions.ChromaBm25EmbeddingFunction(stopwords=[])
-    text = "campos campo produccion vmm_53 lutitas lutita lutita"
-    theirs = encoder([text])[0].values
-
-    terms = lexical_terms(text)
-    counts = np.asarray([terms.count(t) for t in dict.fromkeys(terms)])
-    ours = saturated_frequency(counts, np.full(len(counts), len(terms)),
-                               256.0)
-    assert sorted(ours) == pytest.approx(sorted(theirs))
 
 
 def test_stemming_is_safe_across_threads() -> None:
@@ -244,3 +231,12 @@ def test_builder_refuses_chunks_changed_since_embedding(
     assert build_index.cached_vectors([same]).tolist() == [[1.0]]
     with pytest.raises(SearchIndexError):
         build_index.cached_vectors([same, changed])
+
+
+def test_the_app_never_imports_chroma() -> None:
+    code = ("import sys; sys.modules['chromadb'] = None; "
+            "import crocol.app.main, bootstrap; "
+            "assert not [m for m in sys.modules if 'chroma_' in m]")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                          text=True, timeout=60)
+    assert done.returncode == 0, done.stderr

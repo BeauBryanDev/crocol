@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field, replace
 
+import numpy as np
 import pytest
 from fakes import FakeGraph, FakeLLM, FakeStore, graph_rows, row
 
@@ -7,9 +8,11 @@ from crocol.application.agent.graph import build_graph
 from crocol.application.agent.schemas import Analysis, EntityMention, Grade
 from crocol.application.agent.state import AgentDeps, initial_state
 from crocol.domains.models.chunks import Chunk
-from crocol.infrastructure.vectors import chroma_store
-from eval import channels as channel_module
-from eval.channels import SINGLE_LIMIT, ChannelSearch
+from crocol.application.tools.text_search import text_search
+from crocol.infrastructure.vectors.index_files import SearchIndex
+from crocol.infrastructure.vectors.lexical_index import build_lexical_index
+from crocol.infrastructure.vectors.numpy_store import NumpyVectorStore
+from eval.channels import ChannelSearch
 from eval.retrievers import (
     CONFIGS,
     InvalidRun,
@@ -56,9 +59,9 @@ class FakeChannels:
         self.calls.append(("bm25", query))
         return ["c2"]
 
-    def union(self, query: str, query_type: str,
-              bm25_query: str) -> list[str]:
-        self.calls.append(("union", query, query_type, bm25_query))
+    def both(self, query: str, query_type: str,
+             bm25_query: str) -> list[str]:
+        self.calls.append(("both", query, query_type, bm25_query))
         return ["c1", "c2"]
 
 
@@ -124,11 +127,11 @@ async def test_cross_language_translates_bm25_only() -> None:
     channels = FakeChannels()
     saved = await analyze_question(question, deps)
     await run_configs(question, saved, deps, channels,
-                      ["A", "B", "C2"])
+                      ["A", "B", "C1"])
     assert channels.calls == [
         ("dense", question),
         ("bm25", "miembros La Luna"),
-        ("union", question, "cross_language", "miembros La Luna"),
+        ("both", question, "cross_language", "miembros La Luna"),
     ]
 
 
@@ -179,46 +182,34 @@ async def test_unknown_config_is_refused() -> None:
         await run_configs(QUESTION, {}, make_deps(), FakeChannels(), ["Z"])
 
 
-def test_channels_query_one_index_with_the_core_filter(
-        monkeypatch: pytest.MonkeyPatch) -> None:
-    sent = []
-
-    class Rows:
-        def rows(self) -> list[list[dict]]:
-            return [[{"id": "x"}, {"id": "y"}]]
-
-    class Collection:
-        def search(self, search: object) -> Rows:
-            sent.append(search.to_dict())
-            return Rows()
-
-    monkeypatch.setattr(channel_module, "dense_query", lambda query: (0.1, 0.2))
-    channels = ChannelSearch(Collection())
-    assert channels.dense("presión de poro") == ["x", "y"]
-    assert channels.bm25("presión de poro") == ["x", "y"]
-
-    assert channels.union("a", "conceptual", "b") == ["x", "y"]
-
-    dense, sparse, union = sent
-    assert "default" not in str(dense["rank"]) + str(sparse["rank"])
-    assert str(union["rank"]).count("'default': 1000000.0") == 2
-    assert dense["rank"]["$knn"]["key"] == "#embedding"
-    assert sparse["rank"]["$knn"]["key"] == "bm25"
-    for search in sent:
-        assert search["limit"]["limit"] == SINGLE_LIMIT
-        assert "collection" in str(search["filter"])
+def channel_store() -> NumpyVectorStore:
+    """Dense ranks a, b, c; BM25 for "lutita" finds c, then the card d."""
+    texts = {"a": "arena", "b": "arena", "c": "lutita", "d": "lutita"}
+    records = []
+    for name in texts:
+        records.append({
+            "id": name,
+            "text": texts[name],
+            "metadata": {
+                "collection": "VMM_Basin",
+                "doc_id": name,
+                "chunk_type": "table_row" if name == "d" else "text",
+            },
+        })
+    vectors = np.asarray([[1, 0], [0.8, 0.6], [0, 1], [1, 0]])
+    index = SearchIndex(vectors, build_lexical_index(texts.values()), records)
+    return NumpyVectorStore(index, lambda query: np.asarray([1.0, 0.0]))
 
 
-def test_union_changes_only_the_default_of_production_fusion(
-        monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(channel_module, "dense_query", lambda query: (0.1, 0.2))
-    monkeypatch.setattr(chroma_store, "dense_query", lambda query: (0.1, 0.2))
-    sent = []
-    channels = ChannelSearch(None)
-    monkeypatch.setattr(channels, "_ids", sent.append)
-    channels.union("a", "exact", "b")
+def test_channels_rank_core_prose_only() -> None:
+    channels = ChannelSearch(channel_store())
+    assert channels.dense("lutita") == ["a", "b", "c"]
+    assert channels.bm25("lutita") == ["c"]
 
-    production = chroma_store.hybrid_rank("a", "exact", "b")
-    for rank in sent[0].ranks:
-        rank.default = None
-    assert sent[0].to_dict() == production.to_dict()
+
+def test_old_rule_drops_what_one_channel_missed() -> None:
+    store = channel_store()
+    old = ChannelSearch(store).both("shale", "conceptual", "lutita")
+    new = text_search(store, "shale", "conceptual", "lutita")
+    assert old == ["c"]
+    assert [row["id"] for row in new] == ["c", "a", "b"]

@@ -19,7 +19,7 @@ from eval.retrievers import CONFIGS
 
 CUTOFFS = (1, 3, 5, 10, 16)
 PRIMARY = (("C", "A"), ("C", "B"), ("D", "C"), ("F", "E"))
-EXPLORATORY = (("C2", "C"),)
+EXPLORATORY = (("C", "C1"),)
 MULTI_PASSAGE = ("multi_hop", "conflict")
 SPLITS = ("scope", "language", "type")
 

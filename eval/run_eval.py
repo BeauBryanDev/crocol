@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 from config.settings import ROOT
+from crocol.infrastructure.vectors.index_files import SearchIndexError
 from eval.collect import (
     collect_live,
     load_run,
@@ -41,7 +42,7 @@ def print_plan(gold: list[dict], run: dict) -> None:
                    for name in pending)
     print(f"{len(pending)} of {len(gold)} questions pending")
     print(f"planned: {analyses} analyzer calls (Haiku), {reranks} Cohere "
-          "reranks, plus OpenAI query embeddings and Chroma searches; "
+          "reranks, plus OpenAI query embeddings; "
           "failures are retried up to twice")
 
 
@@ -138,6 +139,7 @@ def run_score(args: argparse.Namespace,
     report["funnel"] = {cause: counts[cause] for cause in CAUSES}
     report["identity"] = run["identity"]
     report["commits"] = run["commits"]
+    report["code_sha1"] = run["code_sha1"]
 
     print(f"\nwhere {len(records)} gold passages ended (F)")
     for cause in CAUSES:
@@ -173,7 +175,7 @@ def main() -> None:
             run_collect(args, gold, sha1)
         else:
             run_score(args, gold, sha1, chunks)
-    except (ValueError, InvalidRun) as error:
+    except (ValueError, InvalidRun, SearchIndexError) as error:
         raise SystemExit(str(error)) from error
 
 

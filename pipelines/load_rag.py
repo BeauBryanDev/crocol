@@ -9,7 +9,11 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from chunking import PIPELINE_VERSION
-from config.settings import get_settings
+from config.settings import EMBED_MODEL, INDEX_DIR, get_settings
+from crocol.infrastructure.vectors.index_files import (
+    SearchIndexError,
+    load_index,
+)
 from rag_inputs import (
     REFERENCES,
     build_chunks,
@@ -23,7 +27,7 @@ DESCRIPTION = (
     "sections into rag.documents, rag.chunks and rag.references_raw. "
     "Validates first, then loads in one idempotent transaction. "
     "Usage: magdalena/bin/python pipelines/load_rag.py "
-    "[--dry-run] [--verify-chroma]"
+    "[--dry-run] [--verify-index]"
 )
 DOC_COLUMNS = (
     "doc_id", "source_path", "collection", "scope", "doc_type", "language",
@@ -36,7 +40,6 @@ CHUNK_COLUMNS = (
     "page_end", "table_id", "article", "clause", "text", "embed_text",
     "lexical_text", "tokens", "content_hash", "pipeline_version",
 )
-CHROMA_PAGE = 300
 SYNC_STATE = """
 INSERT INTO ops.sync_state
     (target, pipeline_version, item_count, checksum, synced_at, details)
@@ -143,38 +146,32 @@ def load(conn: psycopg.Connection, documents: list[dict],
     return deleted
 
 
-def chroma_ids() -> set[str]:
-    from crocol.infrastructure.vectors.chroma_store import chroma_client
+def verify_index(conn: psycopg.Connection) -> bool:
+    """The search index must hold the same ids and texts as rag.chunks."""
+    try:
+        records = load_index(INDEX_DIR).records
+    except SearchIndexError as error:
+        print(f"search index: {error}", file=sys.stderr)
+        return False
 
-    name = get_settings().collection_name
-    collection = chroma_client().get_collection(name)
-    ids: set[str] = set()
-    offset = 0
-    while True:
-        result = collection.get(include=[], limit=CHROMA_PAGE, offset=offset)
-        batch = result.get("ids") or []
-        ids.update(batch)
-        if len(batch) < CHROMA_PAGE:
-            return ids
-        offset += CHROMA_PAGE
-
-
-def verify_chroma(conn: psycopg.Connection) -> bool:
-    remote = chroma_ids()
-    rows = conn.execute("SELECT chunk_id FROM rag.chunks")
-    local = {row[0] for row in rows}
-    if remote != local:
-        print(f"chroma mismatch: only Postgres {len(local - remote)}, "
-              f"only Chroma {len(remote - local)}", file=sys.stderr)
+    indexed = {record["id"]: record["text"] for record in records}
+    stored = dict(conn.execute("SELECT chunk_id, text FROM rag.chunks"))
+    if indexed != stored:
+        shared = indexed.keys() & stored.keys()
+        changed = sum(indexed[name] != stored[name] for name in shared)
+        print(f"search index mismatch: only Postgres "
+              f"{len(stored) - len(shared)}, only index "
+              f"{len(indexed) - len(shared)}, other text {changed}; run "
+              "pipelines/build_index.py", file=sys.stderr)
         return False
 
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(
             "UPDATE rag.chunks SET indexed_at = now() "
             "WHERE indexed_at IS NULL")
-        details = {"collection": get_settings().collection_name}
-        sync_state(cur, "chroma", remote, details)
-    print(f"chroma verified: {len(remote)} ids match rag.chunks")
+        sync_state(cur, "search_index", set(indexed),
+                   {"embed_model": EMBED_MODEL})
+    print(f"search index verified: {len(indexed)} chunks match rag.chunks")
     return True
 
 
@@ -188,7 +185,7 @@ def report(conn: psycopg.Connection) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--verify-chroma", action="store_true")
+    parser.add_argument("--verify-index", action="store_true")
     args = parser.parse_args()
 
     metadata, manifest, records, embed_index, references = read_inputs()
@@ -216,7 +213,7 @@ def main() -> None:
         deleted = load(conn, documents, chunks, reference_rows)
         print(f"loaded (stale chunks deleted: {deleted})")
         report(conn)
-        if args.verify_chroma and not verify_chroma(conn):
+        if args.verify_index and not verify_index(conn):
             sys.exit(1)
 
 

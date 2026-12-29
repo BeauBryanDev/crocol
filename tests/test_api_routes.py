@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -232,6 +233,18 @@ async def test_ready_reports_down_dependencies(tmp_path) -> None:
         response = await client.get("/api/ready")
     assert response.status_code == 503
     assert response.json()["checks"]["postgres"]["ok"] is False
+
+
+async def test_ready_reports_the_search_index(tmp_path) -> None:
+
+    state = make_state(tmp_path)
+    async with client_for(state) as client:
+        missing = await client.get("/api/ready")
+        state.store = SimpleNamespace(count=lambda: 13725)
+        loaded = await client.get("/api/ready")
+    assert missing.json()["checks"]["search_index"]["ok"] is False
+    assert loaded.json()["checks"]["search_index"] == {
+        "ok": True, "detail": "13725 chunks"}
 
 
 async def test_logs_never_contain_user_text(tmp_path, caplog) -> None:

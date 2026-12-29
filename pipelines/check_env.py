@@ -2,15 +2,15 @@
 
 Checks:
   - required keys present, non-empty, unquoted, no spaces, no '$' (docker compose interpolation)
-  - formats: Chroma host/tenant/key prefix, Anthropic and OpenAI key prefixes
+  - formats: Anthropic and OpenAI key prefixes
   - embedding providers: OpenAI key + model availability, Google key (optional)
   - PG_DSN consistent with POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB / POSTGRES_PORT
   - .env file permissions
-  - Chroma Cloud: authentication, tenant, database, collection, count, index schema
+  - search index: files present, checksums, built with the current settings
   - PostgreSQL: host port availability, and connectivity + PostGIS if the server is up
 
 Usage:
-    magdalena/bin/python pipelines/check_env.py [--env .env] [--skip-chroma] [--skip-postgres] [--skip-providers]
+    magdalena/bin/python pipelines/check_env.py [--env .env] [--skip-index] [--skip-postgres] [--skip-providers]
 
 Exit code 0 when every check passes, 1 otherwise.
 """
@@ -18,7 +18,6 @@ Exit code 0 when every check passes, 1 otherwise.
 import argparse
 import json
 import os
-import re
 import shutil
 import socket
 import stat
@@ -32,7 +31,6 @@ from urllib.parse import unquote, urlsplit
 from dotenv import dotenv_values
 
 REQUIRED_KEYS = [
-    "CHROMA_HOST", "CHROMA_API_KEY", "CHROMA_TENANT", "CHROMA_DATABASE", "COLLECTION_NAME",
     "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "PG_DSN", "ANTHROPIC_API_KEY",
     "OPENAI_API_KEY",
 ]
@@ -40,8 +38,6 @@ OPTIONAL_KEYS = ["GOOGLE_API_KEY", "POSTGRES_PORT", "CROCO_MEMORY_KEY"]
 MEMORY_KEY_MIN_BYTES = 32
 OPENAI_EMBEDDING_MODEL = "text-embedding-3-large"
 DEFAULT_PG_PORT = 5445
-CHROMA_HOSTS = {"api.trychroma.com"}
-UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 HTTP_TIMEOUT = 20
 
 
@@ -119,12 +115,6 @@ def check_keys(path, env, report):
 
 def check_formats(env, report):
     print("Formats")
-    report.check(env.get("CHROMA_HOST") in CHROMA_HOSTS, "CHROMA_HOST",
-                 "official Chroma Cloud endpoint", "unexpected host")
-    report.check(bool(UUID_RE.fullmatch(env.get("CHROMA_TENANT") or "")), "CHROMA_TENANT",
-                 "UUID", "not a UUID")
-    report.check((env.get("CHROMA_API_KEY") or "").startswith("ck-"), "CHROMA_API_KEY",
-                 "prefix ck-", "unexpected prefix")
     report.check((env.get("ANTHROPIC_API_KEY") or "").startswith("sk-ant-"), "ANTHROPIC_API_KEY",
                  "prefix sk-ant-", "unexpected prefix")
     report.check((env.get("OPENAI_API_KEY") or "").startswith("sk-"), "OPENAI_API_KEY",
@@ -189,60 +179,18 @@ def check_dsn(env, report):
                  "password matches POSTGRES_PASSWORD")
 
 
-def chroma_get(env, path):
-    url = f"https://{env['CHROMA_HOST']}/api/v2{path}"
-    request = urllib.request.Request(url, headers={"x-chroma-token": env["CHROMA_API_KEY"]})
+def check_search_index(report):
+    """Files, checksums and settings of index/; no network."""
+    print("Search index")
+    from config.settings import INDEX_DIR
+    from crocol.infrastructure.vectors.index_files import SearchIndexError, load_index
+
     try:
-        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
-            return response.status, json.loads(response.read() or b"null")
-    except urllib.error.HTTPError as exc:
-        return exc.code, None
-    except (urllib.error.URLError, TimeoutError, socket.timeout) as exc:
-        return None, str(getattr(exc, "reason", exc))
-
-
-def describe_schema(collection):
-    config = collection.get("configuration_json") or {}
-    schema = collection.get("schema") or config.get("schema") or {}
-    dense = ((schema.get("defaults") or {}).get("float_list") or {}).get("vector_index") or {}
-    dense_cfg = dense.get("config") or {}
-    keys = schema.get("keys") or {}
-    sparse = []
-    for name, spec in keys.items():
-        index = (spec.get("sparse_vector") or {}).get("sparse_vector_index") or {}
-        if index.get("enabled"):
-            sparse.append(f"{name}{' (bm25)' if (index.get('config') or {}).get('bm25') else ''}")
-    ef = (dense_cfg.get("embedding_function") or config.get("embedding_function") or {}).get("name")
-    return ef, dense_cfg.get("space"), sparse
-
-
-def check_chroma(env, report):
-    print("Chroma Cloud")
-    status, identity = chroma_get(env, "/auth/identity")
-    if not report.check(status == 200, "authentication", "API key accepted", f"status {status}"):
+        index = load_index(INDEX_DIR)
+    except SearchIndexError as exc:
+        report.fail("index", str(exc))
         return
-    report.check(identity.get("tenant") == env["CHROMA_TENANT"], "tenant matches CHROMA_TENANT")
-    databases = identity.get("databases") or []
-    report.check(env["CHROMA_DATABASE"] in databases, "database visible to key",
-                 env["CHROMA_DATABASE"], f"key sees {databases}")
-    base = f"/tenants/{env['CHROMA_TENANT']}/databases/{env['CHROMA_DATABASE']}/collections"
-    status, collections = chroma_get(env, base)
-    if not report.check(status == 200, "list collections", detail_fail=f"status {status}"):
-        return
-    match = [c for c in collections if c.get("name") == env["COLLECTION_NAME"]]
-    if not match:
-        report.warn("collection", f"{env['COLLECTION_NAME']} not created yet")
-        return
-    collection = match[0]
-    _, count = chroma_get(env, f"{base}/{collection['id']}/count")
-    report.ok("collection", f"{env['COLLECTION_NAME']} exists, {count} records")
-    embedding_function, space, sparse = describe_schema(collection)
-    if embedding_function == "default" or not sparse:
-        report.warn("collection schema",
-                    f"dense ef={embedding_function}, space={space}, sparse indexes={sparse or 'none'}; "
-                    "the plan needs precomputed BGE-M3 (1024-d, cosine) plus bm25 and sparse keys")
-    else:
-        report.ok("collection schema", f"dense ef={embedding_function}, space={space}, sparse={sparse}")
+    report.ok("index", f"{len(index.records)} chunks, checksums match")
 
 
 def port_in_use(port):
@@ -297,7 +245,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--env", default=".env", type=Path)
-    parser.add_argument("--skip-chroma", action="store_true")
+    parser.add_argument("--skip-index", action="store_true")
     parser.add_argument("--skip-postgres", action="store_true")
     parser.add_argument("--skip-providers", action="store_true")
     args = parser.parse_args()
@@ -313,8 +261,8 @@ def main():
         sys.exit(1)
     check_formats(env, report)
     check_dsn(env, report)
-    if not args.skip_chroma:
-        check_chroma(env, report)
+    if not args.skip_index:
+        check_search_index(report)
     if not args.skip_providers:
         check_embedding_providers(env, report)
     if not args.skip_postgres:

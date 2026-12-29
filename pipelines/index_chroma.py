@@ -16,7 +16,15 @@ from chromadb import Schema, SparseVectorIndexConfig, VectorIndexConfig
 from chromadb.utils.embedding_functions import ChromaBm25EmbeddingFunction
 
 from chunking import PIPELINE_VERSION
-from config.settings import BM25_KEY, BM25_SOURCE_KEY, EMBED_DIMS, EMBED_MODEL, ROOT, get_settings
+from config.settings import (
+    BM25_KEY,
+    BM25_SOURCE_KEY,
+    CHROMA_ENABLED,
+    EMBED_DIMS,
+    EMBED_MODEL,
+    ROOT,
+    get_settings,
+)
 from crocol.domains.services.lexical import STOPWORDS
 from crocol.infrastructure.vectors.chroma_store import chroma_client
 from embeddings import embed_chunks, read_chunks
@@ -89,6 +97,8 @@ def retry(fn, attempts=6):
 
 
 def main():
+    if not CHROMA_ENABLED:
+        sys.exit("Chroma Cloud is retired; run pipelines/build_index.py")
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--chunks", type=Path, default=ROOT / "chunks" / "chunks.jsonl")

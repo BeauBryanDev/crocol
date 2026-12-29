@@ -208,3 +208,6 @@ uploads/
 # its corpus_metadata.yaml and manifest.csv reach the server by rsync
 /MagdalenaRiver/
 /MagdalenaRiver_md/
+
+# Search index with corpus text; built locally, copied to the server by rsync
+/index/
