@@ -17,7 +17,7 @@ FILTER_FIELDS = ("collection", "doc_id", "chunk_type")
 
 Embedder = Callable[[str], np.ndarray]
 
-
+# cache embedding numPy arrays for the lifetime of the process; they are read-only and can be shared across threads.
 @lru_cache(maxsize=256)
 def cached_embedding(query: str) -> np.ndarray:
     """One paid call per distinct query text and process."""

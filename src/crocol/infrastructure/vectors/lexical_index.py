@@ -54,8 +54,10 @@ def inverse_frequency(holding: np.ndarray, size: int) -> np.ndarray:
     return np.log1p((size - holding + 0.5) / (holding + 0.5))
 
 
-def saturated_frequency(counts: np.ndarray, lengths: np.ndarray,
-                        average: float) -> np.ndarray:
+def saturated_frequency(counts: np.ndarray, 
+                        lengths: np.ndarray,
+                        average: float
+                        ) -> np.ndarray:
     """tf (k1 + 1) / (tf + k1 (1 - b + b |d| / avgdl))."""
     norm = BM25_K1 * (1 - BM25_B + BM25_B * lengths / average)
     return counts * (BM25_K1 + 1) / (counts + norm)

@@ -25,7 +25,7 @@ See [Architecture: what kind of agent Crocol is](#architecture-what-kind-of-agen
 
 Crocol is an agentic, Advanced RAG system built to answer scientific questions about the Magdalena river: its ecosystems and species, the processes that shape it, the pressures on it and the laws that protect it. The real engineering problem it solves is reliable retrieval and reasoning over a large, heterogeneous, unstructured corpus: 124 sources spanning fish and flora monographs, a national red book of threatened plants, environmental licensing reports, environmental laws, river management plans, history books, geological theses, government technical reports and exploration contracts. The answer to one question often requires combining a narrative passage, a species sheet, a data table, a law article and, for the oil and gas side, a SQL aggregation over well records. A student, researcher or environmental analyst working on the Magdalena today has no single tool that lets them ask a natural-language question and get a verified, cited answer instead of manually searching dozens of PDFs.
 
-Crocol's scope is bounded: one river and its basin, and a tiered corpus (core river and basin literature, peripheral regulatory and contract documents, excluded duplicates and unverified AI-generated reports). A bounded domain allows for a real evaluation suite (gold questions, citation checks, hallucination traps) instead of shallow coverage of everything. The architecture combines hybrid dense and BM25 retrieval with server-side fusion, a knowledge graph for multi-hop questions, a parameterized PostGIS/SQL layer for the tabular and spatial questions that plain document retrieval cannot answer (rankings, aggregations, "which fields lie within this municipality"), and a specialist node that reads environmental evidence with an ecologist's frame (drivers, pressures, state, impacts, responses).
+Crocol's scope is bounded: one river and its basin, and a tiered corpus (core river and basin literature, peripheral regulatory and contract documents, excluded duplicates and unverified AI-generated reports). A bounded domain allows for a real evaluation suite (gold questions, citation checks, hallucination traps) instead of shallow coverage of everything. The architecture combines hybrid dense and BM25 retrieval with rank fusion, a knowledge graph for multi-hop questions, a parameterized PostGIS/SQL layer for the tabular and spatial questions that plain document retrieval cannot answer (rankings, aggregations, "which fields lie within this municipality"), and a specialist node that reads environmental evidence with an ecologist's frame (drivers, pressures, state, impacts, responses).
 
 The graph and SQL nodes exist because a text-only RAG system fails predictably on this kind of corpus: it cannot rank or aggregate numeric data, it loses table structure during chunking, and it cannot connect an entity mentioned in one document to a mechanism described in another. A dedicated LangGraph agent routes each question to the right retrieval strategy, verifies claims and citations against the retrieved sources before responding, and explicitly abstains rather than fabricating data when the corpus does not support an answer. Crocol is, above all, a demonstration of applied Advanced RAG engineering: hybrid search, graph reasoning, structured-data tools, specialist roles and hallucination control, built on a real domain.
 
@@ -51,7 +51,8 @@ I wanted to build a research agent that understands a real domain, the Magdalena
 16. [Tech stack](#tech-stack)
 17. [Getting started](#getting-started)
 18. [Repository layout](#repository-layout)
-19. [Limitations](#limitations)
+19. [Evaluation](#evaluation)
+20. [Limitations](#limitations)
 
 ---
 
@@ -108,11 +109,11 @@ flowchart LR
   end
 
   subgraph Stores["Stores"]
-    CHROMA[("Chroma Cloud<br/>dense + BM25 sparse")]
+    INDEX[("Numpy index in API memory<br/>dense + BM25")]
     PG[("PostgreSQL 16 + PostGIS<br/>rag · ops · core · geo · kg · prod")]
   end
 
-  EMB --> CHROMA
+  EMB --> INDEX
   CH --> PG
   SP --> PG
   LP --> PG
@@ -132,7 +133,7 @@ flowchart LR
 
   SPA["React SPA<br/>chat · map · production"] <--> API
   API --> AGENT
-  AGENT <--> CHROMA
+  AGENT <--> INDEX
   AGENT <--> PG
   AGENT --> ONNX
   AGENT <--> CLAUDE
@@ -143,7 +144,7 @@ flowchart LR
 The code follows a ports-and-adapters layout:
 - `domains/` holds pure standard-library logic (citations, fusion, linking, trends).
 - `application/` holds the agent graph, the tools and the **ports** (protocols).
-- `infrastructure/` holds the adapters (Chroma, psycopg, Claude, Gemini, Cohere, ONNX). It is the only layer that imports SDKs or numerical libraries.
+- `infrastructure/` holds the adapters (numpy search, psycopg, Claude, Gemini, Cohere, ONNX). It is the only layer that imports SDKs or numerical libraries.
 - `src/bootstrap.py` is the composition root.
 
 Tests replace every port with a fake, so the whole agent graph runs offline.
@@ -209,7 +210,7 @@ A research question asked on the deployed app, about how hydrocarbon production 
 |---|---|---|---|---|
 | 1 | `analyze` | Haiku | 4.6 s | research mode; intents `ecology, biodiversity, environmental_impact` |
 | 2 | `plan` | Haiku | 6.0 s | 2 sub-questions |
-| 3 | `investigate` × 2, in parallel | Gemini (grade) | 3.6 / 3.9 s | Chroma 0.3 s and Cohere 0.2–0.3 s each; 2 and 4 relevant passages |
+| 3 | `investigate` × 2, in parallel | Gemini (grade) | 3.6 / 3.9 s | Search 0.3 s (on Chroma Cloud, at the time) and Cohere 0.2–0.3 s each; 2 and 4 relevant passages |
 | 4 | `merge` | (code) | 0 ms | 5 passages from 3 documents, relabelled C1–C5 |
 | 5 | `conflict_check` | Gemini | 5.8 s | no numeric conflicts |
 | 6 | `environmentalist` | Gemini | 6.4 s | brief over C1–C5 |
@@ -234,7 +235,7 @@ Five retrieval channels feed one evidence funnel (fuse → rerank → grade → 
 
 | Channel | Store | Retrieval | Answers |
 |---|---|---|---|
-| Text | Chroma Cloud | Dense (`text-embedding-3-large`, 1536-d) + BM25 sparse, RRF k = 60 | Narrative and tabular literature, cross-language |
+| Text | Numpy index in API memory | Dense (`text-embedding-3-large`, 1536-d) + BM25 sparse, RRF k = 60 | Narrative and tabular literature, cross-language |
 | Knowledge graph | PostgreSQL `kg.*` | `kg.resolve` → `kg.evidence_chunks` + `kg.facts` / `kg.entity_documents`, `kg.path` between two entities | Entity facts, stratigraphic relations, chunks linked to an entity |
 | Spatial | PostGIS `geo.*` | 11 allowlisted SQL functions (counts, group-by, lists, distances, near-fault) | Well and field inventory, rankings, aggregations, geometry |
 | Production | PostgreSQL `prod.*` | Field or contract resolution, monthly series, Python trend classification | Fiscalized oil and gas production and its trend |
@@ -312,7 +313,7 @@ flowchart TD
 | Node | Model | Job |
 |---|---|---|
 | `analyze` | Claude Haiku | Detects language and intents (ecology, biodiversity, hydrology, environmental impact and regulation, river history, geology, spatial, production…), writes up to 3 query variants (original plus Spanish/English), extracts places and entities, chooses quick or research mode |
-| `retrieve_text` | (none) | Hybrid dense + BM25 search in Chroma, once per query variant, concurrently |
+| `retrieve_text` | (none) | Hybrid dense + BM25 search in the numpy index, once per query variant, concurrently |
 | `retrieve_spatial` | (none) | Calls allowlisted `geo.*` PostGIS functions for the places in the question |
 | `retrieve_graph` | (none) | Resolves entities in the knowledge graph; returns linked chunks and a facts passage |
 | `retrieve_production` | (none) | ANH monthly production of the named fields, with a computed trend |
@@ -346,7 +347,7 @@ flowchart LR
   Q["Question"] --> V["analyze: up to 3 query variants<br/>(original, ES, EN)"]
   V --> D["Dense: OpenAI<br/>text-embedding-3-large, 1536-d"]
   V --> B["BM25 sparse<br/>normalize_lexical()"]
-  D --> RRF1["Chroma server-side<br/>RRF k=60"]
+  D --> RRF1["numpy_store.py<br/>RRF k=60"]
   B --> RRF1
   RRF1 -->|25 per variant| RRF2["fuse: client RRF across variants<br/>+ spatial, graph, production"]
   RRF2 -->|top 40, max 6 per doc| CO["Cohere rerank-v4.0-fast"]
@@ -362,11 +363,23 @@ flowchart LR
   
   Tables become their own chunks, and numeric tables also produce **row cards**, so that a single value (a TOC, a porosity) can be retrieved on its own.
 - **Dense channel:** OpenAI `text-embedding-3-large` at 1,536 dimensions, cosine. It won an A/B test against Gemini embeddings (MRR@10 0.90 against 0.88; cross-language MRR 1.00 against 0.87).
-- **BM25 channel:** Chroma's BM25 sparse index runs on `lexical_text`. Documents and queries go through the same `normalize_lexical()`, which folds accents, removes Spanish and English stopwords, and joins codes into single tokens (`VMM 53` → `vmm_53`, `Cagui-1` → `cagui_1`). This makes exact lookups of well names, contract areas and article numbers reliable; BM25 scored hit@5 1.00 on exact-term probes. SPLADE was tested and dropped: it is English-only and lowered the fused MRR.
-- **Fusion:** dense and BM25 are fused server-side with RRF (k = 60, equal weights, re-tuned on the full index). Then `fuse` merges the query variants and the other channels with a client-side RRF.
+- **BM25 channel:** our own BM25 (k1 = 1.2, b = 0.75, with IDF, so rare words weigh more) runs on `lexical_text`. Documents and queries go through the same `normalize_lexical()`, which folds accents, removes Spanish and English stopwords, and joins codes into single tokens (`VMM 53` → `vmm_53`, `Cagui-1` → `cagui_1`). This makes exact lookups of well names, contract areas and article numbers reliable; BM25 scored hit@5 1.00 on exact-term probes. SPLADE was tested and dropped: it is English-only and lowered the fused MRR.
+- **Fusion:** dense and BM25 are fused with RRF (k = 60, equal weights). A passage found by only one channel is kept. Then `fuse` merges the query variants and the other channels with a second RRF.
 - **Cohere rerank:** `rerank-v4.0-fast` reorders the top 40 with a 6 s timeout. If Cohere is slow or down, the fused order is kept. Synthetic passages (database results, graph facts, crack measurements) skip the reranker and go first; unverified AI reports go last. On a 30-question gold set it raised **MRR from 0.46 to 0.62**, and the right chunk ranked first went from 11 to 18 questions.
 - **Grading, then verification:** Gemini grades the evidence, Claude writes, and Gemini checks every claim. A deterministic pass also flags any number in the answer that doesn't appear in the evidence. Unsupported claims are revised or removed before the user sees them.
 - **Conflict detection:** in research mode, Gemini extracts property values (TOC, Tmax, Ro, thickness, porosity), and Python keeps only quotes found verbatim in the chunk. Values from different documents that don't overlap become a "Where sources disagree" section; values in different units are marked as not comparable.
+
+### Why numpy: moving off Chroma Cloud
+
+Crocol first ran on **Chroma Cloud**, which stored the vectors and the BM25 index and fused the two rankings on its servers. Chroma shut that service down on **22 December 2026**, so the search was rebuilt inside the project.
+
+- **Why not pgvector?** Crocol's production PostgreSQL is a small AWS RDS instance on a private network, and it already serves the vector stores of other projects in production. Adding this search load could have slowed them down, so we left it alone.
+- **Why numpy?** The corpus has 13,725 chunks, small enough to search in full inside the API's memory. The index takes about 122 MB on disk and loads in 0.4 s on the development laptop. A hybrid search takes about 7 ms there once the query is embedded, with no extra service to run, pay for or lose.
+- **What it does:** exact cosine search over every vector, our own BM25, and RRF fusion, with metadata filters. The code is in `src/crocol/infrastructure/vectors/` (`numpy_store.py`, `lexical_index.py`, `index_files.py`).
+- **What it cost to move:** no re-embedding, because the vectors were already cached locally. The agent did not change either: it only knows the `VectorSearch` port.
+- **The trade-off:** the index lives in the memory of one API process, and it must be rebuilt and copied to the server when documents are added. A much larger corpus would need a dedicated vector database again.
+
+The old Chroma adapter stays in the repository, disabled, as project history. The [evaluation](#evaluation) ran on the new numpy index.
 
 ---
 
@@ -496,7 +509,7 @@ erDiagram
     text collection
   }
   RAG_CHUNKS {
-    text chunk_id PK "same id as Chroma"
+    text chunk_id PK "same id as the search index"
     int seq "position in document"
     text text
   }
@@ -512,12 +525,12 @@ erDiagram
     text role "retrieved, graded, cited"
   }
   OPS_SYNC_STATE {
-    text target "rag, chroma, kg"
+    text target "rag, search_index, kg"
     text checksum
   }
 ```
 
-The loader checks that Postgres and Chroma hold the same 13,725 chunks, and records sync checksums. Migrations are plain numbered SQL files, applied by `db/migrate.py`.
+The loader checks that Postgres and the search index hold the same 13,725 chunks, and records sync checksums. Migrations are plain numbered SQL files, applied by `db/migrate.py`.
 
 ---
 
@@ -565,7 +578,7 @@ flowchart LR
   M --> C["chunking.py<br/>by doc type, row cards,<br/>references set aside"]
   Y["corpus_metadata.yaml<br/>(authoritative metadata)"] --> C
   C --> E["embeddings.py<br/>cached by chunk + model"]
-  E --> I["index_chroma.py<br/>dense + bm25, verified count"]
+  E --> I["build_index.py<br/>vectors + BM25, checksums"]
   C --> L["load_rag.py<br/>rag.* in Postgres"]
   L --> G["build_graph.py<br/>entities, edges, mentions"]
 ```
@@ -621,7 +634,7 @@ The interface is bilingual (Spanish and English).
 |---|---|
 | Agent | LangGraph 1.2, Pydantic structured outputs |
 | LLMs | Claude Sonnet (writer), Claude Haiku (analyst, planner, search strategist), Gemini Flash (grader, verifier, vision, environmental specialist), with cross-family fallbacks |
-| Retrieval | Chroma Cloud (dense + BM25 sparse, server-side RRF), OpenAI `text-embedding-3-large`, Cohere `rerank-v4.0-fast` |
+| Retrieval | In-memory numpy index (exact dense search + BM25 + RRF), OpenAI `text-embedding-3-large`, Cohere `rerank-v4.0-fast` |
 | Database | PostgreSQL 16 + PostGIS 3.5 (Docker), psycopg 3 async pool |
 | Vision | ONNX Runtime (CPU), MobileNetV2-UNet |
 | API | FastAPI, SSE streaming |
@@ -635,8 +648,7 @@ The interface is bilingual (Spanish and English).
 **Requirements:**
 - Python 3.12 and Node.js with npm;
 - Docker;
-- API keys for Anthropic, OpenAI, Google Gemini and Cohere;
-- a Chroma Cloud database.
+- API keys for Anthropic, OpenAI, Google Gemini and Cohere.
 
 ```bash
 # Python environment
@@ -644,14 +656,15 @@ python3.12 -m venv magdalena
 magdalena/bin/pip install -r requirements.txt
 echo "$PWD/src" > magdalena/lib/python3.12/site-packages/crocol_src.pth
 
-# Secrets: create .env (CHROMA_*, COLLECTION_NAME, POSTGRES_*, PG_DSN,
+# Secrets: create .env (POSTGRES_*, PG_DSN,
 # ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, COHERE_API_KEY), then:
 magdalena/bin/python pipelines/check_env.py
 
 # Database
 docker compose up -d                              # PostGIS on 127.0.0.1:5445
 magdalena/bin/python db/migrate.py
-magdalena/bin/python pipelines/load_rag.py --verify-chroma
+magdalena/bin/python pipelines/build_index.py  # search index, from chunks and embeddings
+magdalena/bin/python pipelines/load_rag.py --verify-index
 magdalena/bin/python pipelines/load_spatial.py --step all
 magdalena/bin/python pipelines/load_production.py
 magdalena/bin/python pipelines/build_graph.py
@@ -688,7 +701,7 @@ src/
       tools/                text, spatial, graph, production, image
       ports/                protocols for every external service
       usecases/             ask a question, get a trace, get an entity
-    infrastructure/         Chroma, psycopg, Claude, Gemini, Cohere,
+    infrastructure/         numpy search, psycopg, Claude, Gemini, Cohere,
                             ONNX vision
     app/                    FastAPI routers, schemas, guards
 pipelines/                  offline extraction, chunking, indexing, loaders
@@ -700,6 +713,10 @@ spikes/                     experiments, A/B reports
 ```
 
 ---
+
+## Evaluation
+
+Retrieval was measured offline on 60 expert-reviewed questions, chosen with a geologist in the loop, with no LLM judge. In the production pipeline, the first passage is a correct one for **80 % of the questions**, and MRR@10 is **0.833**, against 0.457 for plain vector search. The method, results and limits are in [`eval/EVALUATION.md`](eval/EVALUATION.md).
 
 ## Limitations
 
